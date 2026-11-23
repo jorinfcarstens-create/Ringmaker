@@ -14,6 +14,7 @@
 //   profile  Querschnitt · pattern Struktur · Gravur · Zweitmetall
 
 import { normFeat, occurrences, applyMods, buildExtras, isMod } from './motifs.js';
+import { slabSetup, slabRadius, platePattern, BEVELS, PLATE_PATTERNS } from './slab.js';
 
 const TAU = Math.PI * 2;
 
@@ -93,6 +94,17 @@ export const DEFAULTS = {
   clearance: 0.1,        // Spiel zwischen Stein und Sitz
 
   feats: [],             // Motive (max. 2), siehe motifs.js
+
+  // Tafelkopf (form 'slab'); Maße der Platte: faceAcross (quer) und faceAlong (längs)
+  slabH: 1.8,            // Höhe der Platte über der Schiene
+  slabR: 0.8,            // Eckenradius im Grundriss
+  shoulder: 4,           // Auslauf der Schiene zum Kopf (Länge in mm)
+  bevel: 'chamfer',      // Abkantung der Platte, siehe slab.js
+  bevelSize: 0.7,
+  platePat: 'none',      // Muster auf der Platte
+  plateDepth: 0.2,
+  plateScale: 1,
+  plateCount: 2,
 };
 
 export function normalize(p) {
@@ -121,6 +133,11 @@ export function normalize(p) {
   num('stoneL', 1, 30); num('stoneW', 1, 30); num('stoneCount', 2, 15); num('stoneGap', 0, 6);
   num('collar', 0, 5); num('wall', 0.4, 2); num('taper', 0, 0.6); num('clearance', 0, 0.4);
   o.stoneCount = Math.round(o.stoneCount);
+  num('slabH', 0.4, 6); num('slabR', 0, 6); num('shoulder', 0, 14); num('bevelSize', 0.1, 3);
+  num('plateDepth', 0.05, 0.6); num('plateScale', 0.5, 2.5); num('plateCount', 1, 4);
+  o.plateCount = Math.round(o.plateCount);
+  if (!BEVELS[o.bevel]) o.bevel = 'chamfer';
+  if (!PLATE_PATTERNS[o.platePat]) o.platePat = 'none';
   if (o.stoneW > o.stoneL) [o.stoneL, o.stoneW] = [o.stoneW, o.stoneL];
   if (['round', 'square', 'cushion'].includes(o.stoneShape)) o.stoneW = o.stoneL;
   for (const k of ['waveCount', 'patternCount', 'outlineSides', 'contourCount', 'twist']) o[k] = Math.round(o[k]);
@@ -351,6 +368,7 @@ function placeSites(p, d) {
     if (c.beta > 0) o = (1 - c.beta) * o + c.beta * d.Tpeak;
     let nat = d.Rin + o;
     if (d.table && Math.cos(a) > 0) nat = Math.min(nat, d.H / Math.cos(a));
+    if (d.slab && Math.abs(a) <= d.slab.aw) nat = Math.max(slabRadius(d.slab, a, 0, _so), d.slab.Rs);
     const hu = hu0 * k, hv = hv0 * k, wmin = Math.min(hu, hv) * 2;
     const depth = seatDepth(p.stoneCut, wmin);
     const floorN = d.Rin + 0.7;
@@ -439,6 +457,10 @@ function derive(p) {
     const e1 = Math.log(1 - Math.pow(betaL, 1 / BETA_E)) / Math.log(aL / SHOULDER);
     d.e1 = Math.min(9, Math.max(1.25, e1));
   }
+  if (p.form === 'slab') {
+    d.head = true; d.slab = slabSetup(p, Rin, tb, wb);
+    d.hs = 0; d.Tpeak = d.slab.H - Rin; d.m = 2;
+  }
   // Öffnung: bei schlichten Ringen oben, bei Ringen mit Kopf/Verlauf unten
   const Rmid = Rin + tb / 2;
   if (d.spiral) {
@@ -472,6 +494,10 @@ function colAt(p, d, tt, c) {
     const k = Math.pow(0.5 + 0.5 * Math.cos(a), 1.6);
     w = d.wb + (p.taperWidth / 2 - d.wb) * k;
     t = d.tb + (p.taperThickness - d.tb) * k;
+  } else if (d.slab) {
+    const S = d.slab;
+    if (aa <= S.aw) { beta = 1; w = S.Ze; }
+    else if (aa < S.aw + S.da) { const sT = (aa - S.aw) / S.da; beta = 1 - sT; w = S.Ze + (d.wb - S.Ze) * sT; }
   } else if (d.head) {
     if (aa < SHOULDER) beta = Math.pow(1 - Math.pow(aa / SHOULDER, d.e1), BETA_E);
     w = d.wb + (d.Wtop - d.wb) * Math.pow(beta, 0.85);
@@ -518,6 +544,7 @@ function colAt(p, d, tt, c) {
 }
 const newCol = () => ({ theta: 0, a: 0, w: 0, wL: 0, wR: 0, t: 0, beta: 0, x0: 0, e: 1, fr: 0, phi: 0, lift: 0 });
 const _st = { w: 0, t: 0, x0: 0, fr: 0, phi: 0, lift: 0 };
+const _so = { r: 0, X: 0, d: 0, top: false };
 
 // Axiale Ausdehnung je Winkel – für passgenaues Stapeln.
 export const EXTENT_STEPS = 72;
@@ -601,8 +628,8 @@ function motif(m, u, v) { // u in Kachelbreiten (endlos), v in 0..1 über die Ba
 
 const FINE = ['meander', 'fret', 'steps', 'milgrain', 'hammered', 'rope', 'knurl', 'dots', 'pyramids', 'bark', 'scales', 'ribs', 'waves', 'diagonal'];
 export function needsDetail(p) {
-  return FINE.includes(p.pattern) || p.twist > 0 || p.contour !== 'none' || p.stones !== 'none' || p.feats.some(isMod) ||
-    !!(p.textOuter || p.textInner || (p.textTable && p.form === 'signet'));
+  return FINE.includes(p.pattern) || p.twist > 0 || p.contour !== 'none' || p.stones !== 'none' || p.feats.some(isMod) || p.form === 'slab' ||
+    !!(p.textOuter || p.textInner || (p.textTable && (p.form === 'signet' || p.form === 'slab')));
 }
 
 // ------------------------------------------------------------------ Aufbau
@@ -619,6 +646,10 @@ function columnParams(p, d, nU, hasTableText) {
   for (let k = 0; k <= N; k++) {
     colAt(p, d, Math.min(k / N, 0.99999), c);
     let r = 1 + headBoost * c.beta;
+    if (d.slab) { // Kanten des Tafelkopfs: Plattenkante, Wandfuß, Schulter
+      const S = d.slab, aa = Math.abs(c.a);
+      r += 5 * bellF((aa - S.aw) / 0.05) + 4 * bellF((aa - S.ac) / (0.07 + S.c / S.Rs)) + (aa < S.aw ? 1.2 : 0) + 2 * bellF((aa - S.aw - S.da / 2) / (S.da / 2 + 0.02));
+    }
     for (const st of d.sites) { let da = c.a - st.a; da -= TAU * Math.round(da / TAU); r += 2.4 * bellF(da * Rs / (st.reach + 1.5)); }
     for (const m of d.mods) { let da = c.a - m.ang; da -= TAU * Math.round(da / TAU); r += 2.8 * bellF(da / (m.hl * 1.15)); }
     if (d.open) r += 3 * bellF(Math.min(k / N, 1 - k / N) * d.len / endZone);
@@ -649,9 +680,11 @@ function makeSurface(p, d) {
   return {
     R(a, z) {
       const q0 = at(a), w = Math.max(q0.w, 1e-3), q = clampF((z - q0.x0) / w, -0.92, 0.92);
+      if (d.slab && Math.abs(a) <= d.slab.aw) return Math.max(d.slab.Rs, slabRadius(d.slab, a, clampF(z - q0.x0, -d.slab.Ze, d.slab.Ze), _so)) + q0.lift;
       profileAt(p.profile, q * w, w, q0.t, p.crown, p.edge, po);
       let o = po[0];
-      if (q0.beta > 0) o = (1 - q0.beta) * o + q0.beta * (d.hs + (d.Tpeak - d.hs) * dome(q, d.m));
+      if (d.slab) o = q0.t + (o - q0.t) * (1 - q0.beta);
+      else if (q0.beta > 0) o = (1 - q0.beta) * o + q0.beta * (d.hs + (d.Tpeak - d.hs) * dome(q, d.m));
       let R = d.Rin + o + q0.lift;
       if (d.table && Math.cos(a) > 0) R = Math.min(R, d.H / Math.cos(a));
       return R;
@@ -669,7 +702,7 @@ export function buildRing(p0, opts = {}) {
   const light = opts.quality === 'light'; // für Ansichten mit mehreren Ringen
   const detail = needsDetail(p);
   const hasInnerText = !!(p.textInner && maps.inner);
-  const hasTableText = !!(p.textTable && maps.table && d.table);
+  const hasTableText = !!(p.textTable && maps.table && (d.table || d.slab));
 
   let nU = exportQ ? (detail ? 1040 : 520) : light ? (detail ? 400 : 220) : (detail ? 600 : 340);
   if (d.spiral) nU = Math.round(nU * Math.min(3, Math.max(1, p.turns * 0.8)));
@@ -713,6 +746,8 @@ export function buildRing(p0, opts = {}) {
 
   let minWall = Infinity, maxR = 0, zLo = Infinity, zHi = -Infinity;
   const po = [0, 0], col = newCol(), colSites = [];
+  const slabOn = !!d.slab, S = d.slab, sOut = { r: 0, X: 0, d: 0, top: false };
+  let sTop = false, sX = 0, sD = 0;
 
   // Verteilung der Profilpunkte (an den Kanten dichter)
   const qs = new Float32Array(nO), qi = new Float32Array(nI);
@@ -761,10 +796,15 @@ export function buildRing(p0, opts = {}) {
     const rot = !!d.twist || col.phi !== 0;
     const shaped = e !== 1 || rot;
 
-    const heights = (q) => {
+    const inBlock = slabOn && Math.abs(a) <= S.aw;
+    const heights = (q, outer = true) => {
       profileAt(p.profile, q * w, w, t, p.crown, p.edge, po);
       let o = po[0], i = po[1];
-      if (beta > 0) {
+      if (slabOn) {
+        if (inBlock) {
+          if (outer) { slabRadius(S, a, q * w, sOut); o = Math.max(sOut.r - Rin, t); sTop = sOut.top; sX = sOut.X; sD = sOut.d; }
+        } else if (beta > 0) { o = t + (o - t) * (1 - beta); sTop = false; }
+      } else if (beta > 0) {
         o = (1 - beta) * o + beta * (d.hs + (d.Tpeak - d.hs) * dome(q, d.m));
         i = (1 - beta) * i;
       }
@@ -825,7 +865,7 @@ export function buildRing(p0, opts = {}) {
     // Außenfläche
     for (let j = 0; j < nO; j++) {
       const q = qs[j], x = q * w;
-      heights(q);
+      heights(q, true);
       let o = po[0];
       const i = po[1];
       if (fade > 0) {
@@ -903,6 +943,15 @@ export function buildRing(p0, opts = {}) {
         if (maps.outer && p.textOuter) dsp += td * sampleMap(maps.outer, ua, 0.5 - q * 0.5);
         o += dsp * fade;
       }
+      if (inBlock && sTop) { // Muster und Gravur auf der Platte
+        const wgt = sm((sD - S.cb - 0.12) / 0.3);
+        if (wgt > 0) {
+          let dd = 0;
+          if (p.platePat !== 'none') dd -= platePattern(S, p, sX, x, sD);
+          if (hasTableText) dd -= tdIn * sampleMap(maps.table, 0.5 + sX / tabW, 0.5 + x / tabH);
+          o += dd * wgt;
+        }
+      }
       if (fr > 0) o -= fr * (o - i); // Quer-Riffeln als Rillen
       if (o < i + 0.06) o = i + 0.06;
       if (o - i < minWall && Math.abs(q) < 0.6) minWall = o - i;
@@ -912,7 +961,7 @@ export function buildRing(p0, opts = {}) {
     for (let j = 0; j < nS; j++) put(nO + j, 1, oR + (iR - oR) * (j + 1) / (nS + 1), 1);
     for (let j = 0; j < nI; j++) {
       const q = qi[j];
-      heights(q);
+      heights(q, false);
       let i = po[1];
       if (hasInnerText) i += tdIn * sampleMap(maps.inner, ua, 0.5 - q * 0.5);
       put(nO + nS + j, q, i, 2);

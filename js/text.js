@@ -57,6 +57,6 @@ export function textMaps(p) {
   const R = innerRadius(p);
   if (p.textOuter) maps.outer = band(p.textOuter, font, p.textSize, 2 * Math.PI * (R + p.thickness), p.width);
   if (p.textInner) maps.inner = band(p.textInner, font, p.textSize, 2 * Math.PI * R, p.width);
-  if (p.textTable && p.form === 'signet') maps.table = table(p.textTable, font, p.faceAcross, p.faceAlong);
+  if (p.textTable && (p.form === 'signet' || p.form === 'slab')) maps.table = table(p.textTable, font, p.faceAcross, p.faceAlong);
   return maps;
 }

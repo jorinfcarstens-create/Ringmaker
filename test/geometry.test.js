@@ -1,6 +1,7 @@
 // Prüft: jede Form/jedes Profil/jedes Muster ergibt ein geschlossenes,
 // nach außen orientiertes Netz mit plausiblem Volumen (druckbar).
 import { buildRing, DEFAULTS } from '../js/ring.js';
+import { BEVELS, PLATE_PATTERNS } from '../js/slab.js';
 import { FEAT_KINDS, FEAT_LAYOUTS, newFeat } from '../js/motifs.js';
 
 const forms = ['band', 'taper', 'signet', 'bombe', 'wave', 'vee'];
@@ -59,6 +60,15 @@ for (const stones of ['solo', 'trio', 'row', 'around']) for (const setting of ['
 for (const stoneShape of ['round', 'oval', 'octagon', 'square', 'cushion', 'baguette', 'pear', 'marquise']) for (const stoneCut of ['point', 'flat', 'cab']) for (const stoneTurn of [false, true]) check(`${stoneShape}/${stoneCut}`, { ...DEFAULTS, stones: 'solo', stoneShape, stoneCut, stoneTurn, stoneL: 10, stoneW: 7, setting: 'cone' });
 check('großer Stein', { ...DEFAULTS, stones: 'solo', stoneShape: 'oval', stoneL: 18, stoneW: 13, stoneCut: 'cab', setting: 'cone', width: 3 });
 check('offen mit Stein', { ...DEFAULTS, stones: 'solo', closure: 'open' });
+// Tafelkopf: alle Abkantungen und Plattenmuster, mit und ohne Auslauf, Eckenradius, Steinen, Gravur
+for (const bevel of Object.keys(BEVELS)) for (const shoulder of [0, 5]) check(`tafel/${bevel}/${shoulder}`, { ...DEFAULTS, form: 'slab', bevel, shoulder, bevelSize: 1.0 });
+for (const platePat of Object.keys(PLATE_PATTERNS)) check('tafel/muster/' + platePat, { ...DEFAULTS, form: 'slab', platePat, plateDepth: 0.3, bevel: 'chamfer' });
+for (const [faceAcross, faceAlong, slabH, slabR] of [[8, 6, 0.6, 0], [20, 14, 4, 4], [14, 5, 1, 2], [11, 16, 2, 0.4]]) check(`tafel/maß/${faceAcross}x${faceAlong}`, { ...DEFAULTS, form: 'slab', faceAcross, faceAlong, slabH, slabR });
+check('tafel/gravur', { ...DEFAULTS, form: 'slab', textTable: 'AB', bevel: 'frame', platePat: 'frame' });
+check('tafel/stein', { ...DEFAULTS, form: 'slab', stones: 'solo', setting: 'bezel', stoneL: 4 });
+check('tafel/offen', { ...DEFAULTS, form: 'slab', closure: 'open' });
+check('tafel/motiv', { ...DEFAULTS, form: 'slab', feats: [{ type: 'scroll', layout: 'pair', pos: 110 }] });
+check('tafel/export', { ...DEFAULTS, form: 'slab', platePat: 'pyramids', bevel: 'round' }, 'export');
 // Motive: jeder Typ in jeder Anordnung, auf verschiedenen Grundformen
 const types = Object.keys(FEAT_KINDS), layouts = Object.keys(FEAT_LAYOUTS);
 for (const type of types) for (const layout of layouts) check(`motiv/${type}/${layout}`, { ...DEFAULTS, feats: [{ ...newFeat(type), layout, pos: 70 }] });

@@ -5,6 +5,7 @@ import { FONTS } from './text.js';
 import { Viewer } from './viewer.js';
 import { db, persist, saveRing, deleteRing, getRing, deliver, ringFile, backupFile, parseImport, stlFile } from './store.js';
 import { ERAS, STYLES, PRINT_NOTES } from './handbook.js';
+import { BEVELS, PLATE_PATTERNS } from './slab.js';
 import { FEAT_KINDS, FEAT_LAYOUTS, FEAT_GROUPS, FEAT_DIRS, newFeat, rangeOf, featAngles, iconPath } from './motifs.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -225,6 +226,7 @@ const ICONS = {
   taper: ['0 0 44 30', 'M22 14m-13.5 0a13.5 13.5 0 1 0 27 0a13.5 13.5 0 1 0-27 0Z' + ring],
   signet: ['0 0 44 30', 'M13 2h18l5 8a14 14 0 1 1-28 0Z' + ring],
   bombe: ['0 0 44 30', 'M22 1c9 0 15 6 15 14a15 13.5 0 1 1-30 0c0-8 6-14 15-14Z' + ring],
+  slab: ['0 0 44 30', 'M9 2h26l1 7H8z' + ring],
   straight: ['0 0 44 30', 'M4 15h36', 'line'],
   wave: ['0 0 44 30', 'M3 15c5-9 8-9 13 0s8 9 13 0 8-9 12 0', 'line'],
   zigzag: ['0 0 44 30', 'M3 20l8-10 8 10 8-10 8 10 6-8', 'line'],
@@ -279,14 +281,14 @@ const matOptions = (keys) => Object.fromEntries(keys.map((k) => [k, MATERIALS[k]
 function renderControls() {
   const p = cur.params, out = [];
   const add = (...els) => out.push(...els);
-  const head = p.form === 'signet' || p.form === 'bombe';
+  const head = p.form === 'signet' || p.form === 'bombe' || p.form === 'slab';
   const hint = (t) => h('p', { class: 'hint' }, t);
   const note = (t) => h('p', { class: 'note' }, t);
   const divider = () => h('div', { class: 'divider' });
   const textPart = () => {
   add(textField('textOuter', 'Außen', 'z. B. CARPE DIEM'));
   add(textField('textInner', 'Innen', 'z. B. Name und Datum'));
-  if (p.form === 'signet') add(textField('textTable', 'Auf der Platte', 'Initialen', 4));
+  if (p.form === 'signet' || p.form === 'slab') add(textField('textTable', 'Auf der Platte', 'Initialen', 4));
   if (p.textOuter || p.textInner || p.textTable) {
     add(chips('font', 'Schrift', Object.fromEntries(Object.entries(FONTS).map(([k, v]) => [k, v.label]))),
       slider('textSize', 'Schriftgröße', 0.3, 0.9, 0.02, '', 2),
@@ -302,7 +304,21 @@ function renderControls() {
     add(chips('form', 'Aufbau', FORMS, { tiles: true, icon, refit: true }), hint(FORMS[p.form].hint + '.'));
     if (p.closure === 'spiral' && p.form !== 'band') add(note('Die Spirale gibt es nur mit gleichmäßiger Schiene.'));
     if (p.form === 'taper') add(slider('taperWidth', 'Breite oben', 2, 16, 0.1), slider('taperThickness', 'Stärke oben', 1, 6, 0.1));
-    if (head) {
+    if (p.form === 'slab') {
+      add(slider('faceAcross', 'Platte quer zum Finger', 6, 22, 0.5), slider('faceAlong', 'Platte längs zum Finger', 4, 20, 0.5),
+        slider('slabH', 'Höhe über der Schiene', 0.5, 5, 0.1), slider('slabR', 'Eckenradius', 0, 5, 0.1),
+        slider('shoulder', 'Auslauf der Schultern', 0, 12, 0.5));
+      add(hint('Die Schiene (Breite und Stärke) stellst du unter „Maße“ ein. Ohne Auslauf sitzt der Kopf wie ein Block auf der Schiene.'));
+      add(divider(), chips('bevel', 'Abkantung der Platte', Object.fromEntries(Object.entries(BEVELS).map(([k, v]) => [k, v.label]))), hint(BEVELS[p.bevel].hint + '.'));
+      if (p.bevel !== 'none') add(slider('bevelSize', p.bevel === 'dome' ? 'Wölbung' : p.bevel === 'roof' || p.bevel === 'gable' ? 'Neigung' : 'Größe', 0.2, 2.5, 0.05, 'mm', 2));
+      add(divider(), chips('platePat', 'Muster auf der Platte', Object.fromEntries(Object.entries(PLATE_PATTERNS).map(([k, v]) => [k, v.label]))));
+      if (p.platePat !== 'none') {
+        add(slider('plateDepth', 'Tiefe', 0.05, 0.5, 0.01, 'mm', 2), slider('plateScale', 'Dichte', 0.5, 2.5, 0.05, '', 2));
+        if (PLATE_PATTERNS[p.platePat].count) add(slider('plateCount', PLATE_PATTERNS[p.platePat].count, 1, 4, 1, '', 0));
+      }
+      add(hint('Initialen oder Text auf die Platte setzt du unter „Oberfläche“ → Gravur.'));
+    }
+    if (p.form === 'signet' || p.form === 'bombe') {
       add(chips('faceShape', p.form === 'signet' ? 'Plattenform' : 'Kopfform', p.form === 'signet' ? FACES : { oval: 'Oval', navette: 'Navette' }));
       add(slider('faceAcross', 'Kopf quer zum Finger', 7, 24, 0.5), slider('faceAlong', 'Kopf längs zum Finger', 6, 22, 0.5), slider('headHeight', 'Kopfhöhe', 2, 8, 0.1));
     }

@@ -6,7 +6,7 @@ live in 3D betrachtet, sammelt, stapelt und für den 3D-Druck exportiert.
 ## Was die App kann
 
 - **Werkbank** – Ring über Regler gestalten, die 3D-Ansicht folgt live und lässt sich mit dem Finger drehen und zoomen. Die Bausteine sind frei kombinierbar:
-  - Aufbau: Band, Verlauf, Siegelkopf (oval, Kissen, eckig, Navette), Kuppel
+  - Aufbau: Band, Verlauf, Siegelkopf (oval, Kissen, eckig, Navette), Kuppel, Tafel (schlanker, kantiger Kopf mit flacher Platte; Plattenmaße, Höhe, Eckenradius und Schulterauslauf einstellbar, 8 Abkantungen: scharfkantig, Fase, Rundung, Stufe, Rahmen, Dach, Giebel, Kissen; 10 Plattenmuster plus Gravur)
   - Außenkontur: rund oder Vieleck (3–12 Ecken, mit Eckenrundung)
   - Schiene: Verlauf (gerade, Welle, Zickzack, V-Spitze), Verschluss (geschlossen, offen, Spirale/Bypass; Enden rund, gerade, Kugel, spitz), Kantenform (gerade, Bogenkante, Krone), Drehung des Querschnitts
   - 16 Querschnitte: Halbrund, Bombiert, Linse, Flach, Kissen, Rund, Messerkante, Fase, Pult, Hohlkehle, Randprofil, Stufe, Mittelwulst, Doppelwulst, Randwülste, Dreiwulst
@@ -18,7 +18,7 @@ live in 3D betrachtet, sammelt, stapelt und für den 3D-Druck exportiert.
   - Anzeige von Innendurchmesser, US-Größe, Volumen und Gewicht im gewählten Material
 - **Galerie** – gespeicherte Ringe mit Vorschaubild; bearbeiten, duplizieren, löschen, exportieren, importieren.
 - **Stapel** – mehrere Ringe zusammen auf einem Ringstab oder nebeneinander. V- und Wellenringe schmiegen sich ineinander.
-- **Stilbuch** – 41 Ringformen, Techniken, Ornamente, Fassungen und Motive historisch eingeordnet (Herkunft, Grund der Form, Stand, heutige Verwendung), jede als Vorlage zu öffnen.
+- **Stilbuch** – 42 Ringformen, Techniken, Ornamente, Fassungen und Motive historisch eingeordnet (Herkunft, Grund der Form, Stand, heutige Verwendung), jede als Vorlage zu öffnen.
 - **Export** – STL für den 3D-Druck (Millimeter, geschlossener Körper, liegt flach auf dem Druckbett), Ring-Datei (`.ring.json`) zum Weitergeben und Sichern, PNG-Bild.
 
 Alle Daten bleiben auf dem Gerät. Es gibt kein Konto, keinen Server und keine Übertragung.
@@ -56,6 +56,7 @@ Es gibt keinen Build-Schritt und keine Abhängigkeiten außer der mitgelieferten
 | `js/viewer.js` | 3D-Bühne (three.js), Materialien, Stapel-Anordnung, Vorschaubilder |
 | `js/text.js` | Gravurtext als Höhenkarte |
 | `js/gems.js` | Glassteine für die Darstellung |
+| `js/slab.js` | Tafelkopf: Außenradius, Abkantungen, Plattenmuster |
 | `js/motifs.js` | Motive: Formungen am Band und angeformter Zierrat |
 | `js/catalog.js` | Listen der Formen, Profile, Muster, Materialien |
 | `js/handbook.js` | Texte und Vorlagen des Stilbuchs |

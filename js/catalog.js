@@ -36,6 +36,7 @@ export const FORMS = {
   taper: { label: 'Verlauf', hint: 'Oben breiter und stärker, unten schmal' },
   signet: { label: 'Siegel', hint: 'Kopf mit flacher Platte' },
   bombe: { label: 'Kuppel', hint: 'Gewölbter, voluminöser Kopf' },
+  slab: { label: 'Tafel', hint: 'Schlanker, kantiger Kopf mit flacher Platte und senkrechten Wänden, oben abgekantet und verzierbar' },
 };
 export const FACES = { oval: 'Oval', cushion: 'Kissen', square: 'Eckig', navette: 'Navette' };
 

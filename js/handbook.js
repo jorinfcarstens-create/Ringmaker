@@ -505,6 +505,18 @@ export const STYLES = [
       ['Heute', 'Beliebt als Partner- und Freundschaftsring, oft ganz ohne Steine. In der Werkbank: Motiv „Unendlichkeit“, die Drahtstärke bestimmt, ob das Zeichen zart oder markant wirkt.'],
     ],
   },
+  {
+    id: 'tafelring', era: 'moderne', title: 'Der Tafelring', when: 'Siegelring seit der Antike · kantige Formen vor allem im 20. Jh.',
+    stand: 'Männerschmuck des Bürgertums, Familien und Berufsstände · heute für alle',
+    lead: 'Eine flache, rechteckige Platte auf schlanker Schiene: der Siegelring in seiner geradlinigen Form.',
+    preset: { form: 'slab', profile: 'd', crown: 0.7, width: 4, thickness: 1.8, faceAcross: 12, faceAlong: 8, slabH: 1.6, slabR: 0.6, shoulder: 4, bevel: 'chamfer', bevelSize: 0.8, textTable: 'JC', font: 'serif', textDepth: 0.3, material: 'gold' },
+    sections: [
+      ['Herkunft', 'Das Siegel am Finger ist so alt wie die Schrift. In Frankreich heißt der Siegelring Chevalière: Er diente dazu, ein Wachs- oder Lacksiegel auf Briefen zu setzen und so ihre Echtheit zu bestätigen. Frühe Stücke hatten nach Angaben eines Magazinbeitrags eine erhabene Fläche für den Abdruck, spätere eine flache Fläche mit eingraviertem Familienwappen. Die Form der Fläche war nie festgelegt: Museums- und Händlerbeschreibungen nennen ovale und achteckige Köpfe. Rechteckige Siegelringe datieren Händler häufig in die 1920er- und 1930er-Jahre (Art déco); belastbare Fachquellen dazu habe ich nicht gefunden.'],
+      ['Warum diese Form', 'Eine ebene Platte ist die beste Fläche für eine Gravur: Das Motiv lässt sich scharf stechen und gut lesen. Die geraden Kanten und Fasen fangen das Licht in klaren Linien. Ein flacher, schlanker Kopf bleibt außerdem bequem unter Manschetten und Handschuhen. Die Fase nimmt der Kante die Schärfe, an der man hängen bleiben könnte.'],
+      ['Stand und Bedeutung', 'Nach Beschreibungen der Quellen trugen Adel, Klerus und Militär Siegelringe zum Beglaubigen von Schriftstücken. Mit dem Aufstieg des Bürgertums verbreiteten sich Siegelringe weiter; an die Stelle des Wappens trat oft ein Monogramm oder eine Hausmarke. Händler nennen als Konvention den Ring am Ringfinger der linken Hand bei älteren Männern und am kleinen Finger der rechten Hand bei Frauen und jüngeren Söhnen; das ist nicht belegt.'],
+      ['Heute', 'Der kantige Siegelring ist heute für alle Geschlechter gedacht, oft ohne Gravur als ruhige, grafische Fläche. In der Werkbank: Aufbau „Tafel“. Abkantungen (Fase, Rundung, Stufe, Rahmen, Dach, Giebel, Kissen) und Plattenmuster (Rahmenlinien, Rillen, Karo, Rauten, Pyramiden, Strahlen und weitere) bestimmen den Charakter.'],
+    ],
+  },
 ];
 
 export const PRINT_NOTES = [
