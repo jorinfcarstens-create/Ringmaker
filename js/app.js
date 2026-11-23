@@ -5,6 +5,7 @@ import { FONTS } from './text.js';
 import { Viewer } from './viewer.js';
 import { db, persist, saveRing, deleteRing, getRing, deliver, ringFile, backupFile, parseImport, stlFile } from './store.js';
 import { ERAS, STYLES, PRINT_NOTES } from './handbook.js';
+import { FEAT_KINDS, FEAT_LAYOUTS, FEAT_GROUPS, FEAT_DIRS, newFeat, rangeOf, featAngles, iconPath } from './motifs.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
@@ -29,6 +30,8 @@ const cur = {
   params: normalize(db.draft?.params || DEFAULTS),
   dirty: !!db.draft?.dirty,
   seg: 'form',
+  slot: 0,
+  pick: false,
   stats: null,
 };
 db.stack = (db.stack || []).map((s) => (typeof s === 'string' ? { id: s, flip: false } : s)).filter((s) => getRing(s.id));
@@ -88,7 +91,7 @@ function pump() {
 const ringKey = (r) => r.id + ':' + r.updated;
 
 // ============================================================ Werkbank
-const SEGS = { form: 'Form', rail: 'Schiene', profile: 'Profil', size: 'Maße', stones: 'Steine', surface: 'Struktur', text: 'Gravur', material: 'Material' };
+const SEGS = { form: 'Form', rail: 'Schiene', profile: 'Profil', size: 'Maße', motifs: 'Motive', stones: 'Steine', surface: 'Oberfläche', material: 'Material' };
 
 let rafPending = false, saveTimer, refineTimer, pendingRefit = false, pendingLight = true;
 // light = während des Ziehens an einem Regler: grobes Netz sofort, feines kurz danach
@@ -163,8 +166,9 @@ function factsBlock() {
 }
 
 // ---- Bausteine der Bedienfelder
+let tgt = null; // Zielobjekt der Bausteine (sonst die Ringparameter), z. B. ein Motiv
 function slider(key, label, min, max, step, unit = 'mm', digits = 1, extra) {
-  const p = cur.params;
+  const p = tgt || cur.params;
   const out = h('span', { class: 'value' });
   const show = () => { out.innerHTML = fmt(p[key], digits) + (unit ? ' ' + unit : '') + (extra ? `<small>${extra(p[key])}</small>` : ''); };
   show();
@@ -175,7 +179,7 @@ function slider(key, label, min, max, step, unit = 'mm', digits = 1, extra) {
   return h('div', { class: 'field' }, h('div', { class: 'field-head' }, h('label', { class: 'label', for: 'f-' + key }, label), out), input);
 }
 function chips(key, label, options, { tiles = false, icon, refit = false } = {}) {
-  const p = cur.params;
+  const p = tgt || cur.params;
   const wrap = h('div', { class: 'chips' + (tiles ? ' tiles' : ''), role: 'group', 'aria-label': label });
   for (const [val, text] of Object.entries(options)) {
     const btn = h('button', {
@@ -235,6 +239,17 @@ const ICONS = {
   crown: ['0 0 44 30', 'M4 11l4.500-6 4.500 6 4.500-6 4.500 6 4.500-6 4.500 6 4.500-6 4.500 6M4 21h36', 'line'],
 };
 const icon = (k) => svg(...ICONS[k]);
+const MOD_ICONS = {
+  pinch: 'M3 7h11c5 0 5 4 8 4s3-4 8-4h11M3 23h11c5 0 5-4 8-4s3 4 8 4h11',
+  pinchribs: 'M3 7h11c5 0 5 4 8 4s3-4 8-4h11M3 23h11c5 0 5-4 8-4s3 4 8 4h11M19 12.5v5M22 12.5v5M25 12.5v5',
+  ribs: 'M3 8h38M3 22h38M11 8v14M16 8v14M21 8v14M26 8v14M31 8v14',
+  widen: 'M3 11h11c5 0 5-5 8-5s3 5 8 5h11M3 19h11c5 0 5 5 8 5s3-5 8-5h11',
+  bulge: 'M3 22h11c4 0 4-12 8-12s4 12 8 12h11M3 26h38',
+  bamboo: 'M3 10h8l2 3 2-3h2c1-3 7-3 8 0h2l2 3 2-3h8M3 20h8l2-3 2 3h2c1 3 7 3 8 0h2l2-3 2 3h8',
+  bump: 'M3 11h11c5 0 5-5 8-5s3 5 8 5h11M3 21h11c5 0 5-5 8-5s3 5 8 5h11',
+  twist: 'M3 9h9c8 0 12 12 20 12h9M3 21h9c8 0 12-12 20-12h9',
+};
+const featIcon = (type) => svg('0 0 44 30', FEAT_KINDS[type].cls === 'add' ? iconPath(type) : MOD_ICONS[type], 'line');
 
 function renderSegs() {
   const nav = $('#segs');
@@ -268,6 +283,21 @@ function renderControls() {
   const hint = (t) => h('p', { class: 'hint' }, t);
   const note = (t) => h('p', { class: 'note' }, t);
   const divider = () => h('div', { class: 'divider' });
+  const textPart = () => {
+  add(textField('textOuter', 'Außen', 'z. B. CARPE DIEM'));
+  add(textField('textInner', 'Innen', 'z. B. Name und Datum'));
+  if (p.form === 'signet') add(textField('textTable', 'Auf der Platte', 'Initialen', 4));
+  if (p.textOuter || p.textInner || p.textTable) {
+    add(chips('font', 'Schrift', Object.fromEntries(Object.entries(FONTS).map(([k, v]) => [k, v.label]))),
+      slider('textSize', 'Schriftgröße', 0.3, 0.9, 0.02, '', 2),
+      slider('textDepth', 'Tiefe', 0.05, 0.5, 0.01, 'mm', 2));
+    if (p.textOuter) {
+      add(h('label', { class: 'switch' }, h('span', {}, 'Außen erhaben prägen statt vertiefen'),
+        h('input', { type: 'checkbox', id: 'f-raised', checked: p.textRaised, onchange: (e) => { p.textRaised = e.target.checked; changed(); } })));
+    }
+    if (p.textInner) add(note('Die Innengravur liegt oben im Ring. Unter „Material“ die Deckkraft senken, dann scheint sie durch.'));
+  } else add(hint('Text wird als echte Vertiefung in den Ring gearbeitet und ist damit auch im 3D-Druck vorhanden.'));
+  };
   if (cur.seg === 'form') {
     add(chips('form', 'Aufbau', FORMS, { tiles: true, icon, refit: true }), hint(FORMS[p.form].hint + '.'));
     if (p.closure === 'spiral' && p.form !== 'band') add(note('Die Spirale gibt es nur mit gleichmäßiger Schiene.'));
@@ -294,6 +324,8 @@ function renderControls() {
     if (p.contour !== 'none') add(slider('contourAmp', p.contour === 'crown' ? 'Höhe der Zacken' : 'Tiefe der Bögen', 0.2, 2.5, 0.1), slider('contourCount', p.contour === 'crown' ? 'Zacken' : 'Bögen', 4, 36, 1, '', 0));
     add(divider(), slider('twist', 'Drehung des Querschnitts', 0, 12, 1, '', 0, (v) => (v ? (v === 1 ? 'Umdrehung' : 'Umdrehungen') : 'keine')));
     add(hint(head ? 'Bei Ringen mit Kopf ist die Drehung abgeschaltet.' : 'Wirkt am stärksten mit kantigen Profilen: „Flach“ oder „Kissen“ bei gleicher Breite und Stärke ergibt den gedrehten Vierkant.'));
+  } else if (cur.seg === 'motifs') {
+    motifControls(add, p);
   } else if (cur.seg === 'stones') {
     add(chips('stones', 'Anordnung', STONE_LAYOUTS, { refit: true }));
     if (p.stones === 'none') add(hint('Glassteine zum Einkleben: Der Ring bekommt passende Sitze, die mitgedruckt werden. Die Steine selbst sind nicht Teil der Druckdatei.'));
@@ -341,20 +373,8 @@ function renderControls() {
     if (pt.scale) add(slider('patternScale', 'Dichte', 0.5, 2.2, 0.05, '', 2));
     if (p.pattern !== 'none' && !pt.noZone) add(chips('patternZone', 'Bereich', ZONES));
     if (head) add(note('Am Kopf läuft die Struktur aus – die Fläche bleibt glatt.'));
-  } else if (cur.seg === 'text') {
-    add(textField('textOuter', 'Außen', 'z. B. CARPE DIEM'));
-    add(textField('textInner', 'Innen', 'z. B. Name und Datum'));
-    if (p.form === 'signet') add(textField('textTable', 'Auf der Platte', 'Initialen', 4));
-    if (p.textOuter || p.textInner || p.textTable) {
-      add(chips('font', 'Schrift', Object.fromEntries(Object.entries(FONTS).map(([k, v]) => [k, v.label]))),
-        slider('textSize', 'Schriftgröße', 0.3, 0.9, 0.02, '', 2),
-        slider('textDepth', 'Tiefe', 0.05, 0.5, 0.01, 'mm', 2));
-      if (p.textOuter) {
-        add(h('label', { class: 'switch' }, h('span', {}, 'Außen erhaben prägen statt vertiefen'),
-          h('input', { type: 'checkbox', id: 'f-raised', checked: p.textRaised, onchange: (e) => { p.textRaised = e.target.checked; changed(); } })));
-      }
-      if (p.textInner) add(note('Die Innengravur liegt oben im Ring. Unter „Material“ die Deckkraft senken, dann scheint sie durch.'));
-    } else add(hint('Text wird als echte Vertiefung in den Ring gearbeitet und ist damit auch im 3D-Druck vorhanden.'));
+    add(divider(), h('span', { class: 'label' }, 'Gravur'));
+    textPart();
   } else if (cur.seg === 'material') {
     const keys = Object.keys(MATERIALS);
     add(h('span', { class: 'label' }, 'Werkstoff'));
@@ -373,6 +393,113 @@ function renderControls() {
     add(hint('Das Material bestimmt Aussehen und Gewichtsangabe. Die exportierte Druckdatei ist materialneutral.'));
   }
   $('#controls').replaceChildren(...out);
+}
+
+// ------------------------------------------------------------------ Motive
+function typeTiles(onPick) {
+  const wrap = [];
+  for (const [g, glabel] of Object.entries(FEAT_GROUPS)) {
+    const box = h('div', { class: 'chips tiles', role: 'group', 'aria-label': glabel });
+    for (const [type, k] of Object.entries(FEAT_KINDS)) {
+      if (k.group !== g) continue;
+      box.append(h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', onclick: () => onPick(type) }, featIcon(type), k.label));
+    }
+    wrap.push(h('div', { class: 'group-label' }, glabel), box);
+  }
+  return wrap;
+}
+
+// Drehregler: zeigt den Ring von vorn (oben = Kopf) und erlaubt, Motive per Finger zu verschieben
+function dial(f) {
+  const el = document.createElementNS(svgNS, 'svg');
+  el.setAttribute('viewBox', '0 0 150 150'); el.setAttribute('class', 'dial'); el.setAttribute('role', 'img');
+  el.setAttribute('aria-label', 'Position am Ring einstellen');
+  const C = 75, R = 54;
+  const mk = (tag, attrs, parent = el) => { const n = document.createElementNS(svgNS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); parent.append(n); return n; };
+  const pt = (a, r = R) => [C + r * Math.sin(a), C - r * Math.cos(a)];
+  const readout = h('span', { class: 'value' });
+  const draw = () => {
+    el.replaceChildren();
+    mk('circle', { class: 'ring', cx: C, cy: C, r: R });
+    const Rm = cur.params.size / (2 * Math.PI) + cur.params.thickness / 2, hl = (f.len / 2) / Rm;
+    for (const o of featAngles(f)) {
+      const pts = []; for (let k = 0; k <= 14; k++) pts.push(pt(o.ang - hl + 2 * hl * k / 14));
+      mk('path', { class: 'arc', d: 'M' + pts.map((q) => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('L') });
+    }
+    (cur.stats?.stones || []).forEach((st) => { const [x, y] = pt(st.a, R - 17); mk('path', { class: 'gem', d: `M${x} ${y - 4.5}l4 4.5-4 4.5-4-4.5z` }); });
+    featAngles(f).forEach((o, i) => { const [x, y] = pt(o.ang); mk('circle', { class: 'dot', cx: x, cy: y, r: i ? 6.5 : 8.5 }); });
+    mk('text', { x: C, y: 17, class: 'lbl' }).textContent = f.layout === 'around' ? '' : 'oben';
+    readout.textContent = f.pos + '°';
+  };
+  let drag = false;
+  const set = (e) => {
+    const r = el.getBoundingClientRect();
+    let deg = Math.round(Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2))) * 180 / Math.PI / 5) * 5;
+    if (f.layout === 'pair') deg = Math.max(5, Math.min(175, Math.abs(deg)));
+    if (deg === -180) deg = 180;
+    if (deg !== f.pos) { f.pos = deg; draw(); changed({ light: true }); }
+  };
+  el.addEventListener('pointerdown', (e) => { drag = true; el.setPointerCapture(e.pointerId); set(e); });
+  el.addEventListener('pointermove', (e) => { if (drag) set(e); });
+  el.addEventListener('pointerup', () => { drag = false; });
+  el.addEventListener('pointercancel', () => { drag = false; });
+  const nudge = (d) => { let v = f.pos + d; if (v > 180) v -= 360; if (v < -180) v += 360; if (f.layout === 'pair') v = Math.max(5, Math.min(175, v)); f.pos = v; draw(); changed({ light: true }); };
+  draw();
+  return h('div', { class: 'dial-wrap' }, el,
+    h('div', { class: 'dial-side' },
+      h('div', { class: 'field-head' }, h('span', { class: 'label' }, 'Position'), readout),
+      h('div', { class: 'nudge' }, h('button', { class: 'icon-btn', type: 'button', 'aria-label': '5 Grad zurück', onclick: () => nudge(-5) }, '−5°'), h('button', { class: 'icon-btn', type: 'button', 'aria-label': '5 Grad vor', onclick: () => nudge(5) }, '+5°')),
+      h('p', { class: 'hint' }, 'Den Punkt auf dem Kreis ziehen. Oben ist der Kopf des Rings, graue Rauten sind Steine.')));
+}
+
+function motifControls(add, p) {
+  const hint = (t) => h('p', { class: 'hint' }, t);
+  const feats = p.feats;
+  if (p.closure === 'spiral') add(h('p', { class: 'note' }, 'Bei Spiralringen sind keine Motive möglich.'));
+  if (cur.slot >= feats.length) cur.slot = Math.max(0, feats.length - 1);
+  if (!feats.length) cur.pick = 'new';
+  const row = h('div', { class: 'chips' });
+  feats.forEach((f, i) => row.append(h('button', {
+    class: 'chip', type: 'button', 'aria-pressed': String(i === cur.slot && !cur.pick),
+    onclick: () => { cur.slot = i; cur.pick = false; renderControls(); },
+  }, featIcon(f.type), `${i + 1}: ${FEAT_KINDS[f.type].label}`)));
+  if (feats.length < 2 && cur.pick !== 'new') row.append(h('button', { class: 'chip', type: 'button', onclick: () => { cur.pick = 'new'; renderControls(); } }, '+ Motiv'));
+  add(h('div', { class: 'field' }, h('span', { class: 'label' }, 'Motive (bis zu zwei)'), row));
+
+  if (cur.pick) {
+    add(hint(cur.pick === 'new' && !feats.length ? 'Motive formen das Band an einer oder mehreren Stellen: Einschnürungen, Riffeln, Spiralen, Knoten. Wähle eines aus; Position und Anzahl stellst du danach ein.' : 'Wähle ein Motiv.'));
+    add(...typeTiles((type) => {
+      if (cur.pick === 'new') { feats.push(newFeat(type)); cur.slot = feats.length - 1; }
+      else { const old = feats[cur.slot]; feats[cur.slot] = { ...newFeat(type), layout: old.layout, pos: old.pos, count: old.count }; }
+      cur.pick = false; changed({ rerender: true });
+    }));
+    if (feats.length) add(h('button', { class: 'btn ghost', type: 'button', onclick: () => { cur.pick = false; renderControls(); } }, 'Abbrechen'));
+    return;
+  }
+  const f = feats[cur.slot], k = FEAT_KINDS[f.type];
+  add(h('div', { class: 'motif-card' }, featIcon(f.type),
+    h('div', { class: 'who' }, h('div', { class: 'card-title' }, k.label), h('div', { class: 'card-meta' }, k.hint))));
+  add(h('div', { class: 'row-btns' },
+    h('button', { class: 'pill', type: 'button', onclick: () => { cur.pick = 'change'; renderControls(); } }, 'Anderes Motiv'),
+    h('button', { class: 'pill danger', type: 'button', onclick: () => { feats.splice(cur.slot, 1); cur.slot = 0; cur.pick = false; changed({ rerender: true }); } }, 'Entfernen')));
+  tgt = f;
+  try {
+    add(chips('layout', 'Anordnung', FEAT_LAYOUTS, { refit: false }));
+    add(dial(f));
+    if (f.layout === 'around') add(slider('count', 'Anzahl', 2, 16, 1, '', 0));
+    for (const [key, spec] of Object.entries(k.ctrl)) {
+      if (key === 'dir') {
+        const wrap = h('div', { class: 'chips', role: 'group', 'aria-label': 'Richtung' });
+        for (const [val, text] of Object.entries(FEAT_DIRS)) wrap.append(h('button', { class: 'chip', type: 'button', 'aria-pressed': String(Number(val) === f.dir), onclick: () => { f.dir = Number(val); changed({ rerender: true }); } }, text));
+        add(h('div', { class: 'field' }, h('span', { class: 'label' }, 'Seite'), wrap));
+        continue;
+      }
+      const r = rangeOf(f.type, key);
+      add(slider(key, typeof spec === 'string' ? spec : spec.label, r.min, r.max, r.step, r.unit, r.digits));
+    }
+  } finally { tgt = null; }
+  if (f.layout === 'pair') add(hint('Links + Rechts spiegelt das Motiv an der Mittelachse: gleiche Form auf beiden Seiten des Fingers.'));
+  if (p.stones !== 'none') add(hint('Mit Steinen kombiniert: Position so wählen, dass das Motiv nicht über einer Fassung liegt (graue Rauten im Drehregler).'));
 }
 
 function loadIntoBench({ id = null, name, params, dirty = false }) {

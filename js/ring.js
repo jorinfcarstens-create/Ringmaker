@@ -13,6 +13,8 @@
 //   twist    Drehung des Querschnitts um die eigene Achse
 //   profile  Querschnitt · pattern Struktur · Gravur · Zweitmetall
 
+import { normFeat, occurrences, applyMods, buildExtras, isMod } from './motifs.js';
+
 const TAU = Math.PI * 2;
 
 export const DEFAULTS = {
@@ -89,6 +91,8 @@ export const DEFAULTS = {
   wall: 0.8,             // Wandstärke der Fassung
   taper: 0.3,            // Kelch: Verjüngung nach unten (0..0.6)
   clearance: 0.1,        // Spiel zwischen Stein und Sitz
+
+  feats: [],             // Motive (max. 2), siehe motifs.js
 };
 
 export function normalize(p) {
@@ -121,6 +125,7 @@ export function normalize(p) {
   if (['round', 'square', 'cushion'].includes(o.stoneShape)) o.stoneW = o.stoneL;
   for (const k of ['waveCount', 'patternCount', 'outlineSides', 'contourCount', 'twist']) o[k] = Math.round(o[k]);
   if (o.closure === 'spiral') o.form = 'band';
+  o.feats = (Array.isArray(p && p.feats) ? p.feats : []).slice(0, 2).map(normFeat);
   return o;
 }
 
@@ -450,6 +455,8 @@ function derive(p) {
   d.endR = Math.max(wb, tb / 2);
   d.twist = d.head ? 0 : p.twist;
   d.lift = d.twist ? Math.max(0, Math.hypot(wb, tb / 2) - tb / 2) : 0;
+  d.fo = !d.spiral && p.feats.length ? occurrences(p.feats, Rmid) : [];
+  d.mods = d.fo.filter((o) => isMod(o.f));
   d.sites = [];
   placeSites(p, d);
   return d;
@@ -476,6 +483,12 @@ function colAt(p, d, tt, c) {
     x0 = p.waveAmp * (Math.sign(z) * (1 - Math.pow(1 - Math.abs(z), 1.6))) * calm;
   } else if (p.path === 'vee') x0 = p.veeDepth * Math.exp(-(Math.sqrt(a * a + 0.02) - 0.1414) / p.veeSpread) * calm;
   if (d.spiral) x0 += d.pitch * (tt - 0.5) * p.turns;
+  let fr = 0, phi = 0, lift = 0;
+  if (d.mods.length) { // Motive: Band an den gewählten Stellen formen
+    _st.w = w; _st.t = t; _st.x0 = x0; _st.fr = 0; _st.phi = 0; _st.lift = 0;
+    applyMods(d.mods, a, calm, _st);
+    w = _st.w; t = _st.t; x0 = _st.x0; fr = _st.fr; phi = _st.phi; lift = _st.lift;
+  }
 
   let wL = w, wR = w;
   if (p.contour === 'scallop') {
@@ -500,9 +513,11 @@ function colAt(p, d, tt, c) {
     e = Math.max(e, 0.04);
   }
   c.theta = theta; c.a = a; c.w = w; c.wL = wL; c.wR = wR; c.t = t; c.beta = beta; c.x0 = x0; c.e = e;
+  c.fr = fr; c.phi = phi; c.lift = lift;
   return c;
 }
-const newCol = () => ({ theta: 0, a: 0, w: 0, wL: 0, wR: 0, t: 0, beta: 0, x0: 0, e: 1 });
+const newCol = () => ({ theta: 0, a: 0, w: 0, wL: 0, wR: 0, t: 0, beta: 0, x0: 0, e: 1, fr: 0, phi: 0, lift: 0 });
+const _st = { w: 0, t: 0, x0: 0, fr: 0, phi: 0, lift: 0 };
 
 // Axiale Ausdehnung je Winkel – für passgenaues Stapeln.
 export const EXTENT_STEPS = 72;
@@ -586,11 +601,65 @@ function motif(m, u, v) { // u in Kachelbreiten (endlos), v in 0..1 über die Ba
 
 const FINE = ['meander', 'fret', 'steps', 'milgrain', 'hammered', 'rope', 'knurl', 'dots', 'pyramids', 'bark', 'scales', 'ribs', 'waves', 'diagonal'];
 export function needsDetail(p) {
-  return FINE.includes(p.pattern) || p.twist > 0 || p.contour !== 'none' || p.stones !== 'none' ||
+  return FINE.includes(p.pattern) || p.twist > 0 || p.contour !== 'none' || p.stones !== 'none' || p.feats.some(isMod) ||
     !!(p.textOuter || p.textInner || (p.textTable && p.form === 'signet'));
 }
 
 // ------------------------------------------------------------------ Aufbau
+
+const bellF = (x) => (x > -1 && x < 1 ? 0.5 + 0.5 * Math.cos(Math.PI * x) : 0);
+
+// Verteilt die nU Spalten so über den Umlauf, dass sie dort dichter liegen,
+// wo viel passiert: am Kopf, bei Fassungen, in Motivfenstern, an offenen Enden.
+function columnParams(p, d, nU, hasTableText) {
+  const N = 2048, c = newCol(), cum = new Float64Array(N + 1);
+  const Rm = d.Rin + d.tb / 2, Rs = d.Rin + d.tb, headBoost = d.head ? (hasTableText ? 3.6 : 2.4) : 0;
+  const endZone = d.open ? (p.endStyle === 'point' ? Math.min(d.len * 0.3, 16) : 4 * d.endR + 0.5) : 0;
+  let prev = 0;
+  for (let k = 0; k <= N; k++) {
+    colAt(p, d, Math.min(k / N, 0.99999), c);
+    let r = 1 + headBoost * c.beta;
+    for (const st of d.sites) { let da = c.a - st.a; da -= TAU * Math.round(da / TAU); r += 2.4 * bellF(da * Rs / (st.reach + 1.5)); }
+    for (const m of d.mods) { let da = c.a - m.ang; da -= TAU * Math.round(da / TAU); r += 2.8 * bellF(da / (m.hl * 1.15)); }
+    if (d.open) r += 3 * bellF(Math.min(k / N, 1 - k / N) * d.len / endZone);
+    cum[k] = k ? cum[k - 1] + 0.5 * (prev + r) / N : 0;
+    prev = r;
+  }
+  const out = new Float64Array(nU), total = cum[N];
+  let k = 0;
+  for (let i = 0; i < nU; i++) {
+    const target = (d.open ? i / (nU - 1) : i / nU) * total;
+    while (k < N - 1 && cum[k + 1] < target) k++;
+    const span = cum[k + 1] - cum[k] || 1;
+    out[i] = (k + clampF((target - cum[k]) / span, 0, 1)) / N;
+  }
+  return out;
+}
+const clampF = (x, a, b) => Math.min(b, Math.max(a, x));
+
+// Außenfläche des Rings für aufgesetzte Körper (Zierrat)
+function makeSurface(p, d) {
+  const c = newCol(), po = [0, 0];
+  const ttOf = (a) => {
+    if (!d.open) return (a - TAU * Math.floor((a + Math.PI) / TAU) + Math.PI) / TAU;
+    let da = a - d.th0; da -= TAU * Math.floor(da / TAU);
+    return da <= d.span ? da / d.span : (da - d.span < TAU - da ? 1 : 0);
+  };
+  const at = (a) => colAt(p, d, ttOf(a), c);
+  return {
+    R(a, z) {
+      const q0 = at(a), w = Math.max(q0.w, 1e-3), q = clampF((z - q0.x0) / w, -0.92, 0.92);
+      profileAt(p.profile, q * w, w, q0.t, p.crown, p.edge, po);
+      let o = po[0];
+      if (q0.beta > 0) o = (1 - q0.beta) * o + q0.beta * (d.hs + (d.Tpeak - d.hs) * dome(q, d.m));
+      let R = d.Rin + o + q0.lift;
+      if (d.table && Math.cos(a) > 0) R = Math.min(R, d.H / Math.cos(a));
+      return R;
+    },
+    x0(a) { return at(a).x0; },
+    sec(a) { const q0 = at(a); return { w: q0.w, t: q0.t, x0: q0.x0 }; },
+  };
+}
 
 export function buildRing(p0, opts = {}) {
   const p = normalize(p0);
@@ -613,8 +682,7 @@ export function buildRing(p0, opts = {}) {
 
   const { Rin, wb, tb } = d;
   const Cout = TAU * (Rin + tb);
-  const topStones = d.sites.length > 0 && d.sites.every((st) => Math.abs(st.a) < 1);
-  const warp = d.head || topStones ? (hasTableText || topStones ? 0.72 : 0.55) : 0;
+  const tts = columnParams(p, d, nU, hasTableText);
   const sites = d.sites, stoneShape = p.stoneShape, turn = p.stoneTurn, clr = p.clearance, pointCut = p.stoneCut === 'point';
 
   const pos = new Float32Array(nVert * 3);
@@ -658,15 +726,7 @@ export function buildRing(p0, opts = {}) {
   }
 
   for (let iu = 0; iu < nU; iu++) {
-    let tt;
-    if (open) {
-      const s = iu / (nU - 1);
-      tt = 0.55 * s + 0.45 * (0.5 - 0.5 * Math.cos(Math.PI * s)); // an den Enden dichter
-    } else {
-      const v = -1 + 2 * iu / nU;
-      tt = 0.5 + 0.5 * ((1 - warp) * v + warp * v * v * v);
-    }
-    colAt(p, d, tt, col);
+    colAt(p, d, tts[iu], col);
     const a = col.a, theta = col.theta;
     const sinA = Math.sin(a), cosA = Math.cos(a);
     let w = col.w, wL = col.wL, wR = col.wR;
@@ -696,9 +756,10 @@ export function buildRing(p0, opts = {}) {
       let da = a - sites[si].a; da -= TAU * Math.round(da / TAU);
       if (Math.abs(da) * (Rin + tb) < sites[si].reach + 2.5 && Math.abs(da) < 1.2) colSites.push(sites[si]);
     }
-    const phi = d.twist ? d.twist * theta : 0;
+    const phi = (d.twist ? d.twist * theta : 0) + col.phi, fr = col.fr, liftC = d.lift + col.lift;
     const cosP = Math.cos(phi), sinP = Math.sin(phi);
-    const shaped = e !== 1 || d.twist;
+    const rot = !!d.twist || col.phi !== 0;
+    const shaped = e !== 1 || rot;
 
     const heights = (q) => {
       profileAt(p.profile, q * w, w, t, p.crown, p.edge, po);
@@ -718,8 +779,8 @@ export function buildRing(p0, opts = {}) {
       let x = q * (q < 0 ? wL : wR);
       if (shaped) {
         let dx = x * e, dh = (h - cH) * e;
-        if (d.twist) { const nx = dx * cosP - dh * sinP; dh = dx * sinP + dh * cosP; dx = nx; }
-        x = dx; h = cH + d.lift + dh;
+        if (rot) { const nx = dx * cosP - dh * sinP; dh = dx * sinP + dh * cosP; dx = nx; }
+        x = dx; h = cH + liftC + dh;
       }
       const r = Rin + h;
       let X = r * sinA, Y = r * cosA;
@@ -842,6 +903,7 @@ export function buildRing(p0, opts = {}) {
         if (maps.outer && p.textOuter) dsp += td * sampleMap(maps.outer, ua, 0.5 - q * 0.5);
         o += dsp * fade;
       }
+      if (fr > 0) o -= fr * (o - i); // Quer-Riffeln als Rillen
       if (o < i + 0.06) o = i + 0.06;
       if (o - i < minWall && Math.abs(q) < 0.6) minWall = o - i;
       if (j === 0) { oL = o; iL = i; } else if (j === nO - 1) { oR = o; iR = i; }
@@ -886,6 +948,10 @@ export function buildRing(p0, opts = {}) {
   }
 
   const extras = sites.filter((st) => st.cup).map((st) => buildCup(st, p, d));
+  if (d.fo.length) {
+    const sf = makeSurface(p, d);
+    extras.push(...buildExtras(d.fo, { Rin, surfR: sf.R, x0At: sf.x0, sec: sf.sec }, opts.quality));
+  }
   let volume = meshVolume(pos, idx);
   for (const e of extras) volume += meshVolume(e.positions, e.indices) * 0.6; // grob: ein Teil steckt im Ring
   return {

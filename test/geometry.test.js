@@ -1,6 +1,7 @@
 // Prüft: jede Form/jedes Profil/jedes Muster ergibt ein geschlossenes,
 // nach außen orientiertes Netz mit plausiblem Volumen (druckbar).
 import { buildRing, DEFAULTS } from '../js/ring.js';
+import { FEAT_KINDS, FEAT_LAYOUTS, newFeat } from '../js/motifs.js';
 
 const forms = ['band', 'taper', 'signet', 'bombe', 'wave', 'vee'];
 const profiles = ['flat', 'd', 'comfort', 'round', 'knife', 'bevel', 'concave', 'lens', 'cushion', 'step', 'channel', 'bead', 'double', 'triple', 'slant', 'rimmed'];
@@ -58,6 +59,14 @@ for (const stones of ['solo', 'trio', 'row', 'around']) for (const setting of ['
 for (const stoneShape of ['round', 'oval', 'octagon', 'square', 'cushion', 'baguette', 'pear', 'marquise']) for (const stoneCut of ['point', 'flat', 'cab']) for (const stoneTurn of [false, true]) check(`${stoneShape}/${stoneCut}`, { ...DEFAULTS, stones: 'solo', stoneShape, stoneCut, stoneTurn, stoneL: 10, stoneW: 7, setting: 'cone' });
 check('großer Stein', { ...DEFAULTS, stones: 'solo', stoneShape: 'oval', stoneL: 18, stoneW: 13, stoneCut: 'cab', setting: 'cone', width: 3 });
 check('offen mit Stein', { ...DEFAULTS, stones: 'solo', closure: 'open' });
+// Motive: jeder Typ in jeder Anordnung, auf verschiedenen Grundformen
+const types = Object.keys(FEAT_KINDS), layouts = Object.keys(FEAT_LAYOUTS);
+for (const type of types) for (const layout of layouts) check(`motiv/${type}/${layout}`, { ...DEFAULTS, feats: [{ ...newFeat(type), layout, pos: 70 }] });
+for (const type of types) for (const form of ['taper', 'signet', 'bombe']) check(`motiv/${type}/${form}`, { ...DEFAULTS, form, feats: [{ ...newFeat(type), layout: 'pair', pos: 100 }] });
+for (const type of types) check(`motiv/${type}/offen`, { ...DEFAULTS, closure: 'open', feats: [{ ...newFeat(type), layout: 'single', pos: 120 }] });
+for (const type of types) check(`motiv/${type}/export`, { ...DEFAULTS, feats: [{ ...newFeat(type), layout: 'third', pos: 0 }] }, 'export');
+check('zwei Motive + Steine', { ...DEFAULTS, form: 'signet', stones: 'around', setting: 'bezel', stoneL: 2, feats: [{ ...newFeat('scroll'), pos: 110 }, { ...newFeat('pinchribs'), layout: 'opposite', pos: 90 }] });
+check('Motiv + Struktur', { ...DEFAULTS, pattern: 'hammered', profile: 'flat', width: 7, feats: [{ ...newFeat('bulge'), layout: 'around', count: 5, pos: 20 }] });
 check('navette', { ...DEFAULTS, form: 'signet', faceShape: 'navette', faceAcross: 9, faceAlong: 18 });
 check('alles', { ...DEFAULTS, path: 'wave', contour: 'scallop', outline: 'poly', twist: 2, closure: 'open', endStyle: 'ball', pattern: 'bark', profile: 'double' });
 const a = check('preview', { ...DEFAULTS, pattern: 'hammered' });

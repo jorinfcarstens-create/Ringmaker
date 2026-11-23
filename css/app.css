@@ -282,3 +282,24 @@ input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border-radius
   .view.scroll > * { max-width: 980px; margin-left: auto; margin-right: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
+
+/* Motive */
+.dial-wrap { display: flex; gap: 14px; align-items: center; }
+.dial { width: 156px; height: 156px; flex: none; touch-action: none; cursor: grab; }
+.dial .ring { fill: none; stroke: var(--surface-2); stroke-width: 12; }
+.dial .arc { fill: none; stroke: var(--accent); stroke-width: 12; opacity: .38; stroke-linecap: round; }
+.dial .dot { fill: var(--accent); stroke: var(--bg); stroke-width: 2.5; }
+.dial .gem { fill: var(--muted); opacity: .75; }
+.dial .finger { fill: var(--line); }
+.dial .lbl { fill: var(--muted); font-size: 10px; text-anchor: middle; letter-spacing: .06em; text-transform: uppercase; }
+.dial-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1; }
+.nudge { display: flex; gap: 8px; }
+.nudge .icon-btn { width: auto; flex: 1; font-variant-numeric: tabular-nums; }
+.motif-card { display: flex; gap: 12px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; }
+.motif-card > svg { width: 56px; height: 34px; flex: none; fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.motif-card .who { min-width: 0; }
+.motif-card .card-title { white-space: normal; }
+.motif-card .card-meta { white-space: normal; }
+.row-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip > svg.line { flex: none; }
+.chips:not(.tiles) .chip svg.line { width: 30px; height: 20px; }

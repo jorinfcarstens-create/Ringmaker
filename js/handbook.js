@@ -122,6 +122,42 @@ export const STYLES = [
     ],
   },
   {
+    id: 'herakles', era: 'antike', title: 'Der Herkulesknoten', when: 'Griechenland und Rom, besonders ab dem 4. Jh. v. Chr.',
+    stand: 'Wohlhabende Griechen und Römer · als Schutzzeichen weit verbreitet',
+    lead: 'Zwei Enden, die sich fest ineinander verknoten: in der Antike ein Schutzzeichen und ein Bild der Ehe.',
+    preset: { form: 'band', profile: 'd', crown: 0.8, width: 3.4, thickness: 1.7, material: 'gold999', feats: [{ type: 'knot', layout: 'single', pos: 0, len: 9.5, wire: 1.1 }] },
+    sections: [
+      ['Herkunft', 'Der Herkulesknoten (Heraklesknoten) begegnet in der griechischen Goldschmiedekunst schon seit mykenischer Zeit und wird im 4. Jahrhundert v. Chr. besonders beliebt. Er blieb bis in die römische Zeit ein verbreitetes Zierelement. Den Namen verdankt er dem Helden Herakles, der nach der Überlieferung das Fell des Nemeischen Löwen damit verknotet haben soll. Erhalten sind Armbänder, Diademe und Ringe, bei denen der Knoten die Mitte betont.'],
+      ['Warum diese Form', 'Der Knoten ist ein Doppelmotiv: Zwei gleiche Enden werden so ineinander gelegt, dass sie sich gegenseitig halten. Goldschmiede konnten ihn aus zwei Bändern oder Drähten legen und die Mitte betonen. Das Ergebnis ist symmetrisch und flach genug, um auf einer Oberfläche zu sitzen.'],
+      ['Stand und Bedeutung', 'Der Knoten galt als Schutzamulett, dem man heilende Kraft für Wunden zuschrieb, und wurde mit Ehe und Fruchtbarkeit verbunden. Das British Museum verweist auf den Knoten, mit dem der Gürtel der Braut geschlossen und vom Bräutigam gelöst wurde. Die oft wiederholte Herleitung des Ausdrucks „den Bund knüpfen“ aus einer römischen Hochzeitssitte ist dagegen nicht belegt.'],
+      ['Heute', 'Als Knotenring ist das Motiv bis heute ein Klassiker für Verlobung und Freundschaft. Die Vorlage zeigt einen vereinfachten Knoten aus gedrehtem Draht (Kleeblattschlinge). Verwandte Formen lassen sich mit den Motiven „Zopf“ und „Unendlichkeit“ bauen.'],
+    ],
+  },
+  {
+    id: 'triskele', era: 'antike', title: 'Spirale und Triskele', when: 'Jungsteinzeit bis Eisenzeit, ca. 3200 v. Chr. bis 1. Jh. v. Chr.',
+    stand: 'Kultstätten und Führungsschichten der keltischen Eisenzeit',
+    lead: 'Drei Spiralen drehen sich um einen Mittelpunkt: eines der ältesten Ornamente Europas.',
+    preset: { form: 'band', profile: 'd', crown: 0.6, width: 6, thickness: 1.8, material: 'gold', feats: [{ type: 'triskele', layout: 'single', pos: 0, len: 7.5, wire: 0.85, n: 1 }] },
+    sections: [
+      ['Herkunft', 'Die Dreifachspirale ist am Eingangsstein und im Gang des Hügelgrabs von Newgrange in Irland eingemeißelt, das um 3200 v. Chr. entstand. Spiralen und Triskele-Motive prägen später die Kunst der keltischen La-Tène-Kultur (etwa 5. bis 1. Jh. v. Chr.): Ihre Gold- und Silberschmuckstücke zeigen sie vielfach.'],
+      ['Warum diese Form', 'Eine Spirale lässt sich aus einer einzigen, gleichmäßigen Bewegung ableiten und hat doch weder Anfang noch Ende. Drei Arme um einen Mittelpunkt wirken auf kleinem Raum bewegt und füllen eine runde Fläche vollständig. Als Draht gelegt, federt die Spirale und lässt sich leicht auflöten.'],
+      ['Stand und Bedeutung', 'Was das Zeichen in Newgrange bedeutete, weiß niemand sicher: Es stammt aus einer Zeit ohne Schrift. Irische Christen lasen die Dreifachspirale später als Zeichen der Dreifaltigkeit; das ist eine traditionelle Deutung. Moderne Zuschreibungen wie „drei Welten“ oder „Familie“ sind Spekulation. Die Triskele im engeren Sinn, mit drei Beinen, tritt zuerst in Griechenland auf und ist eine eigene, jüngere Form.'],
+      ['Heute', 'Triskele und Spirale gehören zu den meistgetragenen Motiven im Schmuck mit Bezug auf die keltische Kultur. In der Werkbank: Motiv „Triskele“ einzeln oder im Drittel angeordnet; „Windungen“ bestimmt, wie weit sich die Arme einrollen.'],
+    ],
+  },
+  {
+    id: 'flechtband', era: 'mittelalter', title: 'Das Flechtband', when: 'Insulare Kunst ab ca. 600 · Wikingerzeit bis ca. 1050',
+    stand: 'Klöster und weltliche Oberschicht (Metallarbeiten für die Elite)',
+    lead: 'Mehrere Stränge kreuzen sich abwechselnd über und unter: das Leitornament des frühen Mittelalters im Norden.',
+    preset: { form: 'band', profile: 'd', crown: 0.5, width: 5, thickness: 1.8, material: 'silver', feats: [{ type: 'braid', layout: 'single', pos: 0, len: 15, wire: 0.95, n: 5 }] },
+    sections: [
+      ['Herkunft', 'Flechtwerk (Interlace) prägt die Insulare Kunst, die um 600 aus der Verbindung keltischer und angelsächsischer Stile in Britannien und Irland hervorging, in Handschriften, Steinkreuzen und Metallarbeiten. Es kommt schon früher in römischen Mosaiken und koptischen Textilien vor. In der Wikingerzeit bleibt es ein Grundmotiv, etwa im Urnes-Stil (vor 1050), in dem Ranken und Tiere ineinander verschlungen sind.'],
+      ['Warum diese Form', 'Ein Flechtband lässt sich endlos fortsetzen und in jede Fläche einpassen. Die Regel ist einfach: abwechselnd über, abwechselnd unter. Daraus entsteht das Bild von Zusammenhalt, ohne dass ein Motiv gezeigt werden muss.'],
+      ['Stand und Bedeutung', 'Die verbreitete Erzählung, der „keltische Knoten“ stamme aus einer uralten druidischen Überlieferung, ist umstritten: Spiralmotive sind sehr alt, das Flechtwerk dagegen tritt nach einer Forschungsmeinung in der insularen Kunst relativ plötzlich auf. Sicher ist seine Rolle als Schmuckform für Kirche und weltliche Oberschicht; Ewigkeit und Verbundenheit sind spätere Deutungen.'],
+      ['Heute', 'Das Flechtband ist ein Klassiker bei Partnerringen. In der Werkbank: Motiv „Zopf“; die Zahl der Kreuzungen und die Länge bestimmen den Charakter. Zwei Zöpfe links und rechts ergeben einen symmetrischen Ring.'],
+    ],
+  },
+  {
     id: 'steigbuegel', era: 'mittelalter', title: 'Der Steigbügelring', when: 'ca. 1150 – 1400',
     stand: 'Bischöfe, Adel, wohlhabende Bürger',
     lead: 'Die Schiene steigt wie ein gotischer Bogen zu einer Spitze auf – benannt nach der Form des Steigbügels.',
@@ -203,6 +239,30 @@ export const STYLES = [
       ['Warum diese Form', 'Die Stufe ist die Grundform der andinen Welt: Terrassenfelder, Tempelplattformen, der gestufte Berg. Im Ornament wird daraus ein Band, das sich aus dem rechtwinkligen Raster der Webkunst ergibt – viele Metallmuster folgen Textilvorbildern.'],
       ['Stand und Bedeutung', 'Gold galt den Inka als Schweiß der Sonne, Silber als Tränen des Mondes. Beides gehörte dem Herrscher und dem Kult; getragen wurde es von Adel und Würdenträgern, nicht vom einfachen Volk.'],
       ['Heute', 'Das Stufenband wirkt heute vor allem grafisch: streng, rhythmisch, gut kombinierbar mit kantigen Profilen. In Silber mit geschwärzten Vertiefungen kommt es besonders klar heraus.'],
+    ],
+  },
+  {
+    id: 'volute', era: 'neuzeit', title: 'Die Volute', when: 'Antike Baukunst · Renaissance bis Rokoko, 15. – 18. Jh.',
+    stand: 'Kirche, Hof und gebildetes Bürgertum',
+    lead: 'Eine aufgerollte Spirale: von der ionischen Säule bis zum Schnörkel des Rokoko.',
+    preset: { form: 'band', profile: 'd', crown: 0.7, width: 3.6, thickness: 1.6, material: 'rose', feats: [{ type: 'sscroll', layout: 'pair', pos: 80, len: 10, wire: 0.9, n: 1.5 }] },
+    sections: [
+      ['Herkunft', 'Die Volute ist ein Hauptmerkmal der ionischen Säulenordnung; ein Kapitell trägt normalerweise vier davon. Schneckenornamente sind älter: Spiralmuster finden sich schon im minoischen Palast von Knossos (um 1800 v. Chr.). In Renaissance, Manierismus und Barock wird das Schneckenwerk zum beliebten Ornament; das Rokoko des 18. Jahrhunderts kombiniert C- und S-förmige Voluten.'],
+      ['Warum diese Form', 'Die Spirale verbindet Schwung mit Halt: Sie führt den Blick ins Innere und hält eine Linie zusammen. Als C- und S-Form lassen sich Voluten spiegeln, paaren und zu Reihen ordnen, was sie zum Baustein für symmetrische Muster macht.'],
+      ['Stand und Bedeutung', 'Als Zitat antiker Baukunst zeigte die Volute Bildung; im Barock und Rokoko stand das Schneckenwerk für höfische Pracht. Am Schmuck begegnet es oft als Schnörkel an Schultern und Fassungen.'],
+      ['Heute', 'Auf Ringen wirkt eine Volute leicht und verspielt, ohne Steine zu brauchen. In der Werkbank: Motive „Schnecke“, „Doppelschnecke“ und „S-Volute“, am schönsten als Paar links und rechts an den Schultern.'],
+    ],
+  },
+  {
+    id: 'bambus', era: 'neuzeit', title: 'Der Bambusring', when: 'Ästhetizismus und Japonismus, ca. 1880 – 1900',
+    stand: 'Bürgertum mit Sinn für das Neue · Kunstgewerbe',
+    lead: 'Ein Reif, gegliedert wie ein Bambushalm: gleichmäßig, mit eingeschnürten Knoten.',
+    preset: { form: 'band', profile: 'round', width: 2.8, thickness: 2.8, material: 'gold', feats: [{ type: 'bamboo', layout: 'around', count: 3, pos: 30, len: 10, amp: 0.85 }] },
+    sections: [
+      ['Herkunft', 'In der späten viktorianischen Zeit (etwa 1880 bis 1901, der „Aesthetic period“) prägte Japan den europäischen Geschmack stark. Motive wie Bambus, Vögel, Fächer, Halbmonde und Sterne erscheinen in oft asymmetrischen Kompositionen. Bambus findet sich als Armreif in Bambusform und als aufgelegte Pflanze, häufig mit Kranichen.'],
+      ['Warum diese Form', 'Der Bambushalm ist eine Reihung von Knoten und Gliedern: rund, gleichmäßig, an den Gelenken verdickt und eingeschnürt. Für den Goldschmied bedeutet das ein Ornament, das aus dem Draht selbst entsteht, ohne Zusatz. Er lässt sich leicht über den ganzen Reif wiederholen.'],
+      ['Stand und Bedeutung', 'Das Japan-Motiv stand für Offenheit gegenüber dem Fremden und für „Kunst um der Kunst willen“. Käufer wählten Schmuck nach Geschmack statt nach Rang. Dealer- und Museumsangaben zu einzelnen Stücken schwanken in der Datierung um einige Jahre.'],
+      ['Heute', 'Bambusringe sind heute ein zeitloser, naturnaher Klassiker. In der Werkbank: Motiv „Bambusknoten“, rundum in drei Knoten angeordnet, auf einem runden Profil.'],
     ],
   },
   {
@@ -433,9 +493,22 @@ export const STYLES = [
       ['Heute', 'Mit Glassteinen ein reizvolles Projekt: „Rundum“ für den ganzen Ring, „Reihe“ für den Halb-Memoire. Rundum gefasste Ringe drucken sich am besten in Harz.'],
     ],
   },
+  {
+    id: 'unendlichkeit', era: 'moderne', title: 'Die Unendlichkeitsschleife', when: 'Zeichen seit 1655 · Schmuckmotiv der Gegenwart',
+    stand: 'Ohne Standesbindung · Partner- und Freundschaftsringe',
+    lead: 'Die liegende Acht: ein Zeichen aus der Mathematik als Ring.',
+    preset: { form: 'band', profile: 'd', crown: 0.7, width: 4, thickness: 1.7, material: 'white', feats: [{ type: 'loop', layout: 'single', pos: 0, len: 11, wire: 0.9 }] },
+    sections: [
+      ['Herkunft', 'Das Zeichen ∞ führte der englische Mathematiker John Wallis 1655 ein. Als Kurve, die Lemniskate, beschrieb sie Jakob Bernoulli 1694. Als Schmuckmotiv ist die liegende Acht ein Phänomen der Gegenwart.'],
+      ['Warum diese Form', 'Die Acht hat weder Anfang noch Ende; die Kreuzung in der Mitte verbindet zwei Schleifen zu einer einzigen Linie. Das Bild passt zu Partnerschaft und Freundschaft, weil zwei Teile zusammengehören.'],
+      ['Stand und Bedeutung', 'Ein historisches Standeszeichen ist die Unendlichkeitsschleife nicht, sondern eine moderne Symbolform ohne feste Zuordnung. Ihre Bedeutung stammt aus dem Zeichen selbst: Dauer und Verbundenheit.'],
+      ['Heute', 'Beliebt als Partner- und Freundschaftsring, oft ganz ohne Steine. In der Werkbank: Motiv „Unendlichkeit“, die Drahtstärke bestimmt, ob das Zeichen zart oder markant wirkt.'],
+    ],
+  },
 ];
 
 export const PRINT_NOTES = [
+  ['Feine Motive', 'Spiralen, Knoten, Zopf und gewickelte Drähte sind dünne, frei stehende Teile. Drahtstärken unter etwa 0,8 mm brechen leicht und bleiben im Filamentdruck nicht stabil. Am besten in Harz drucken und die Teile vor dem Aushärten nicht belasten.'],
   ['Steine einkleben', 'Die Sitze werden mitgedruckt, die Steine sind nicht Teil der Datei. Vor dem Druck einen gekauften Stein mit dem Messschieber messen und das Spiel anpassen. Den Sitz entfetten, wenig Zweikomponenten-Epoxid oder UV-Kleber verwenden und den Stein mit einem Wachsstift oder einer Pinzette einsetzen.'],
   ['Harzdruck (SLA/DLP)', 'Die beste Wahl für Ringe: feine Details wie Gravuren, Perlränder und Hammerschlag kommen sauber heraus. Den Ring leicht geneigt auf Stützen drucken, damit die Sichtflächen frei bleiben.'],
   ['Filamentdruck (FDM)', 'Für Passform- und Größenproben gut geeignet. Flach liegend drucken (so exportiert die App), Schichthöhe 0,1 mm oder feiner. Feine Gravuren unter 0,4 mm gehen meist verloren.'],
