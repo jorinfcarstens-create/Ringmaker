@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="../css/base.css"><link rel="stylesheet" href="../css/game.css"></head>
+<body><div id="app"></div><div id="overlay"></div>
+<script type="module">
+// Ergebnis-Bildschirm mit erfundenem, reichhaltigem Ergebnis (Stufenaufstieg, 2 Album-Funde, Erfolge, Freischaltungen).
+import { screen, go, h } from '../js/ui.js';
+import * as P from '../js/progress.js';
+import { ALBUM, ACHIEVEMENTS } from '../js/data.js';
+import { newGame } from '../js/engine.js';
+import '../js/game.js';
+const q = new URLSearchParams(location.search);
+P.load();
+['home', 'map', 'prematch'].forEach((id) => screen(id, (r) => r.appendChild(h(`<div style="padding:30px"><h1>Stub: ${id}</h1></div>`))));
+const match = P.matchConfig('free', 2); match.kind = q.get('kind') || 'journey'; match.id = 'funka';
+const g = newGame(match.rules, 3); const won = q.get('won') !== '0';
+g.winner = won ? 0 : 1; g.players[0].stock = won ? [] : [1, 2, 3]; g.players[1].stock = [1, 2, 3, 4, 5];
+const res = { won, kind: match.kind, shells: won ? [{ label: 'Sieg', n: 30 }, { label: 'Kette ×9', n: 18 }, { label: '2 Farbläufe', n: 4 }, { label: 'Kaskade vollendet', n: 3 }, { label: 'Neuer Stern', n: 15 }, { label: 'Bronze-Medaille', n: 5 }] : [{ label: 'Fürs Mitspielen', n: 8 }],
+  xp: 120, levelUps: won ? [{ level: P.S.level + 1, shells: 35, title: 'Spurenleserin', album: null }] : [], album: [{ entry: ALBUM[8], isNew: true, shells: 0 }, ...(won ? [{ entry: ALBUM.at(-3), isNew: false, shells: 10 }] : [])],
+  achievements: won ? [{ ach: ACHIEVEMENTS[2], tier: 1, shells: 20, goal: 1 }] : [], unlocks: won ? [{ type: 'region', id: 'vulkan', name: 'Glutgipfel' }, { type: 'deck', id: 'vulkan', name: 'vulkan' }] : [],
+  starMask: won ? 3 : 0, newMask: won ? 2 : 0, starsAfter: 2, medalUp: won ? 1 : 0 };
+res.shellsTotal = res.shells.reduce((a, b) => a + b.n, 0) + res.achievements.reduce((a, b) => a + b.shells, 0);
+if (won) { P.S.level += 1; P.S.xp = 40; }
+go('result', { match, res, g });
+</script></body></html>

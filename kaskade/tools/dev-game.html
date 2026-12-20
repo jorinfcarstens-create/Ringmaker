@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Kaskade – Spieltisch (Dev)</title>
+<link rel="stylesheet" href="../css/base.css">
+<link rel="stylesheet" href="../css/game.css">
+<style>.dev-stub { padding: 30px 20px; display: flex; flex-direction: column; gap: 12px; } .dev-stub h1 { font-size: 24px; }</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="overlay"></div>
+<script type="module">
+// Startet eine Partie direkt. Parameter:
+//  ?deck=vulkan&cascades=5&hand=6&discards=3&stock=10&farblauf=3&comets=12&level=2&seed=7&first=0
+//  &speed=1&tutorial=1 (Lern-Hinweise zeigen)&hints=0&talisman=blick&resume=1&fresh=1 (Spielstand löschen)
+//  &kind=journey&id=funka (echte matchConfig statt freiem Spiel)
+import { screen, go, h, tap } from '../js/ui.js';
+import * as P from '../js/progress.js';
+import { setSound, setTheme } from '../js/audio.js';
+import '../js/game.js';
+import { newGame } from '../js/engine.js';
+
+const q = new URLSearchParams(location.search);
+if (q.get('fresh') === '1') localStorage.removeItem('kaskade.save.v1');
+P.load();
+P.S.settings.speed = +(q.get('speed') || P.S.settings.speed || 1);
+if (q.has('hints')) P.S.settings.hints = q.get('hints') !== '0';
+P.S.settings.sound = q.get('sound') === '1';
+setSound(P.S.settings.sound);
+P.S.tutorialDone = q.get('tutorial') !== '1';
+if (q.get('deck')) { P.S.deck = q.get('deck'); if (!P.S.decks.includes(P.S.deck)) P.S.decks.push(P.S.deck); }
+if (q.get('talisman')) { P.S.talisman = q.get('talisman'); if (!P.S.talismans.includes(P.S.talisman)) P.S.talismans.push(P.S.talisman); }
+P.save();
+
+const stub = (id) => screen(id, (root, params) => {
+  root.appendChild(h(`<div class="dev-stub"><h1>Stub: ${id}</h1><pre>${JSON.stringify(params)}</pre><button class="btn primary">Neue Partie</button></div>`));
+  tap(root.querySelector('button'), () => location.reload());
+});
+['home', 'map', 'prematch'].forEach(stub);
+
+// setup=fans: erzeugt einen Spielstand mitten in der Partie (lange Ablage-Fächer, 7 Handkarten),
+// nur durch Umlegen echter Karten aus dem Nachziehstapel (Invariante bleibt erhalten).
+if (q.get('setup') === 'fans') {
+  const kind = 'free';
+  const match = P.matchConfig(kind, +(q.get('level') || 2));
+  for (const k of ['cascades', 'hand', 'discards', 'stock', 'farblauf', 'comets']) if (q.has(k)) match.rules[k] = +q.get(k);
+  match.rules.first = 0;
+  match.seed = +(q.get('seed') || 5);
+  const g = newGame(match.rules, match.seed);
+  const take = (pred) => { const i = g.draw.findIndex(pred); return i < 0 ? null : g.draw.splice(i, 1)[0]; };
+  const lens = [3, 7, 0, 10, 5];
+  g.cascades.forEach((c, ci) => { for (let v = 1; v <= lens[ci % lens.length]; v++) { const x = take((k) => (k & 15) === v && (ci !== 1 || (k >> 4) === 2)); if (x != null) c.push(x); } });
+  const fan = (pl, sizes) => pl.discards.forEach((d, i) => { const n = sizes[i % sizes.length]; for (let k = 0; k < n; k++) { const x = take((c) => c !== 0 && (c & 15) === Math.max(1, 12 - k - i)); if (x != null) d.push(x); } });
+  fan(g.players[0], [7, 4, 9, 2]);
+  fan(g.players[1], [6, 3, 8, 5]);
+  const extraN = 7 - g.players[0].hand.length;
+  for (let k = 0; k < extraN; k++) g.players[0].hand.push(g.draw.pop());
+  for (const pl of g.players) for (let k = 0; k < 4; k++) g.recycle.push(pl.stock.shift());
+  P.S.current = { match, g, extra: { talismanUsed: false, hintsUsed: 0, maxDeficit: 0, coach: [], ai: 99 } };
+  P.save();
+  setTheme(match.deck);
+  go('game', { resume: true });
+} else if (q.get('resume') === '1' && P.S.current) {
+  setTheme(P.S.current.match.deck);
+  go('game', { resume: true });
+} else {
+  const kind = q.get('kind') || 'free';
+  const match = P.matchConfig(kind, kind === 'free' ? +(q.get('level') || 2) : q.get('id'));
+  for (const k of ['cascades', 'hand', 'discards', 'stock', 'farblauf', 'comets', 'first']) if (q.has(k)) match.rules[k] = +q.get(k);
+  if (q.has('seed')) match.seed = +q.get('seed');
+  if (q.has('level')) match.ai.level = +q.get('level');
+  if (q.has('slip')) match.ai.slip = +q.get('slip');
+  if (q.has('title')) match.title = q.get('title');
+  if (q.has('note')) match.note = q.get('note');
+  window.__match = match;
+  go('game', { match });
+}
+</script>
+</body>
+</html>

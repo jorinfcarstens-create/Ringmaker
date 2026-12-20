@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Kaskade – Menü-Testbühne</title>
+<link rel="stylesheet" href="../css/base.css">
+<link rel="stylesheet" href="../css/screens.css">
+</head>
+<body>
+<div id="app"></div>
+<div id="overlay"></div>
+<script type="module">
+// Testbühne für die Menü-Bildschirme ohne den echten Spieltisch.
+// ?s=<bildschirm>&p=<json-params>
+import { go, screen, currentScreen, topbar } from '../js/ui.js';
+import * as P from '../js/progress.js';
+import '../js/screens.js';
+screen('game', (root, p) => {
+  window.__lastGame = p;
+  root.appendChild(topbar('Spieltisch (Attrappe)', { back: () => go('home') }));
+  const pre = document.createElement('pre');
+  pre.className = 'scroll';
+  pre.style.fontSize = '11px';
+  pre.textContent = JSON.stringify(p, null, 1);
+  root.appendChild(pre);
+});
+screen('result', (root) => { root.textContent = 'Ergebnis (Attrappe)'; });
+P.load();
+window.P = P; window.go = go; window.cur = currentScreen;
+const q = new URLSearchParams(location.search);
+go(q.get('s') || 'home', q.get('p') ? JSON.parse(q.get('p')) : {});
+</script>
+</body>
+</html>
