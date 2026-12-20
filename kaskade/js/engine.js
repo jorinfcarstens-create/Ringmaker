@@ -69,7 +69,7 @@ export function newGame(cfg = {}, seed = 1) {
   const deck = shuffle(buildDeck(c), state);
   for (let p = 0; p < c.players; p++) {
     state.players.push({
-      stock: deck.splice(deck.length - c.stock, c.stock),
+      stock: deck.splice(deck.length - ((c.stocks && c.stocks[p]) || c.stock), (c.stocks && c.stocks[p]) || c.stock), // stocks: optional je Spielerin
       hand: [],
       discards: Array.from({ length: c.discards }, () => []),
       stats: newStats(),
