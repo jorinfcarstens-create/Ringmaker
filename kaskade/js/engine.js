@@ -286,3 +286,35 @@ export function checkInvariant(state) {
   for (const casc of state.cascades) for (let i = 0; i < casc.length; i++) if (casc[i] !== COMET && (casc[i] & 15) !== i + 1) return false;
   return true;
 }
+
+// ---------- Talismane (einmal pro Partie, nur für die Spielerin; bewusst außerhalb der Grundregeln) ----------
+// Liefert Ereignisse wie applyMove. Wirft bei ungültiger Nutzung.
+export function useTalisman(state, id, args = {}) {
+  const p = state.turn;
+  const pl = state.players[p];
+  const events = [];
+  if (state.winner !== -1) throw new Error('Spiel ist vorbei');
+  if (id === 'blick') {
+    // die nächsten drei Karten unter der offenen Schatzkarte ansehen (ändert nichts)
+    const n = pl.stock.length;
+    events.push({ e: 'peek', p, cards: pl.stock.slice(Math.max(0, n - 4), Math.max(0, n - 1)).reverse() });
+  } else if (id === 'umschichten') {
+    const a = pl.discards[args.from],
+      b = pl.discards[args.to];
+    if (!a || !b || a === b || !a.length) throw new Error('Umschichten geht so nicht');
+    const card = a.pop();
+    b.push(card);
+    events.push({ e: 'shift', p, from: args.from, to: args.to, card });
+  } else if (id === 'wind') {
+    const old = pl.hand.splice(0);
+    for (const c of old) state.recycle.push(c);
+    events.push({ e: 'wind', p, cards: old });
+    drawCards(state, p, state.cfg.hand, events, 'wind');
+  } else if (id === 'schweif') {
+    if (!(args.i >= 0 && args.i < pl.hand.length) || pl.hand[args.i] === COMET) throw new Error('Diese Karte geht nicht');
+    const old = pl.hand[args.i];
+    pl.hand[args.i] = COMET; // die alte Karte verlässt das Spiel
+    events.push({ e: 'cometize', p, i: args.i, card: old });
+  } else throw new Error('Unbekannter Talisman');
+  return events;
+}
