@@ -31,15 +31,40 @@ test('Nur passende Karten dürfen gelegt werden', () => {
   assert.throws(() => applyMove(s, { t: 'pass' }));
 });
 
-test('Farblauf: dritte gleiche Farbe in Folge zieht eine Karte', () => {
+test('Eine Zahl, eine Farbe', () => {
+  const byVal = new Map();
+  for (const c of buildDeck(DEFAULTS)) if (c !== COMET) {
+    if (!byVal.has(c & 15)) byVal.set(c & 15, c);
+    assert.equal(byVal.get(c & 15), c);
+  }
+  assert.equal(byVal.size, 12);
+});
+
+test('Lauf: jede dritte Karte in einem Zug zieht eine Bonuskarte', () => {
   const s = newGame({}, 9);
-  s.players[0].hand = [mk(1, 1), mk(1, 2), mk(1, 3), mk(0, 9), mk(0, 8)];
+  s.players[0].hand = [mk(0, 1), mk(0, 2), mk(0, 1), mk(0, 9), mk(0, 8)];
   applyMove(s, { t: 'play', from: 'hand', i: 0, to: 2 });
   applyMove(s, { t: 'play', from: 'hand', i: 0, to: 2 });
-  const ev = applyMove(s, { t: 'play', from: 'hand', i: 0, to: 2 });
+  const ev = applyMove(s, { t: 'play', from: 'hand', i: 0, to: 1 });
   assert.ok(ev.some((e) => e.e === 'farblauf'));
   assert.equal(s.players[0].hand.length, 3);
-  assert.equal(runLen(s.cascades[2]), 3);
+});
+
+test('Pechschutz: wer nichts legen kann, zieht meist eine passende Karte', () => {
+  let helped = 0, stuck = 0;
+  for (let seed = 1; seed <= 300; seed++) {
+    const s = newGame({ luck: 1 }, seed);
+    const needs = new Set(s.cascades.map((c) => c.length + 1));
+    const pl = s.players[0];
+    const can = [pl.stock.at(-1), ...pl.hand].some((c) => c === COMET || needs.has(c & 15));
+    assert.ok(can, 'mit luck 1 ist immer etwas spielbar');
+    const s0 = newGame({ luck: 0 }, seed);
+    const p0 = s0.players[0];
+    if (![p0.stock.at(-1), ...p0.hand].some((c) => c === COMET || (c & 15) === 1)) stuck++;
+    else helped++;
+    assert.ok(checkInvariant(s));
+  }
+  assert.ok(stuck > 20);
 });
 
 test('Volle Kaskade wird abgeräumt, leere Hand wird aufgefüllt, Ablegen beendet den Zug', () => {

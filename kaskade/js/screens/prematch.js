@@ -16,7 +16,7 @@ export function ruleChips(rules) {
   if (r.comets !== DEFAULTS.comets) out.push({ ic: 'comet', t: r.comets === 0 ? 'Keine Kometen' : r.comets < DEFAULTS.comets ? `Nur ${r.comets} Kometen` : `${r.comets} Kometen`, s: r.comets > DEFAULTS.comets ? 'Joker-Regen' : '' });
   if (r.discards !== DEFAULTS.discards) out.push({ ic: 'cards', t: `${r.discards} Ablagen`, s: '' });
   if (r.hand !== DEFAULTS.hand) out.push({ ic: 'cards', t: `${r.hand} Handkarten`, s: '' });
-  if (r.farblauf !== DEFAULTS.farblauf) out.push({ ic: 'star', t: r.farblauf === 0 ? 'Keine Farbläufe' : `Farblauf ab ${r.farblauf}`, s: '' });
+  if (r.farblauf !== DEFAULTS.farblauf) out.push({ ic: 'star', t: r.farblauf === 0 ? 'Keine Läufe' : `Lauf bei jeder ${r.farblauf}. Karte`, s: '' });
   return out;
 }
 

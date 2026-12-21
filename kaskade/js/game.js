@@ -269,13 +269,7 @@ screen('game', (root, params = {}) => {
         if (!n) slot = `<div class="empty-slot"><b>1</b><span>Start</span></div>`;
         else slot = (n > 1 ? cardEl(c[n - 2], 'under') : '') + cardEl(t, 'ctop');
         let pips = '';
-        if (fl > 1 && n) {
-          const run = runLen(c);
-          const filled = run % fl;
-          const color = t === COMET ? '' : colorOf(t);
-          for (let k = 0; k < fl - 1; k++) pips += `<i class="${k < filled ? 'on' : ''}" style="${k < filled ? `--c:${color}` : ''}"></i>`;
-          pips = `<div class="pips" title="Farblauf">${pips}</div>`;
-        }
+        void fl;
         let prog = '';
         for (let k = 1; k <= 12; k++) prog += `<i class="${k <= n ? 'on' : ''}"></i>`;
         return `<div class="casc ${n === 11 ? 'last' : ''}" data-tgt="casc:${i}">
@@ -302,9 +296,17 @@ screen('game', (root, params = {}) => {
   function renderChain(pop) {
     const c = view.chain;
     const lvl = c >= 12 ? 4 : c >= 8 ? 3 : c >= 5 ? 2 : c >= 3 ? 1 : 0;
-    Z.chain.className = 'chain lv' + lvl + (c >= 2 ? ' on' : '');
+    const fl = cfg.farblauf;
+    const show = c >= 2 || (c >= 1 && fl > 1);
+    Z.chain.className = 'chain lv' + lvl + (show ? ' on' : '');
     Z.chain.style.setProperty('--s', 1 + Math.min(c, 14) * 0.035);
-    Z.chain.innerHTML = c >= 2 ? `<span>Kette</span><b>×${c}</b>` : '';
+    // Lauf-Punkte: zeigen, wie nah die nächste Bonuskarte ist
+    let lauf = '';
+    if (show && fl > 1) {
+      for (let k = 0; k < fl; k++) lauf += `<i class="${k < c % fl ? 'on' : ''}"></i>`;
+      lauf = `<em class="lauf" title="Lauf">${lauf}</em>`;
+    }
+    Z.chain.innerHTML = show ? `<span>Kette</span><b>×${c}</b>${lauf}` : '';
     if (pop && c >= 2) {
       const a = Z.chain.animate([{ transform: 'scale(calc(var(--s) * 1.35))' }, { transform: 'scale(var(--s))' }], { duration: T(320), easing: 'cubic-bezier(.34,1.56,.64,1)' });
       a.onfinish = () => {};
@@ -811,7 +813,7 @@ screen('game', (root, params = {}) => {
     sfx('farblauf');
     if (casc) {
       const r = casc.getBoundingClientRect();
-      ribbon(r, e.p === 0 ? 'Farblauf! +1 Karte' : 'Farblauf für ' + opp.name, D.colors[e.color].main);
+      ribbon(r, e.p === 0 ? 'Lauf! +1 Karte' : 'Lauf für ' + opp.name, D.colors[e.color].main);
       confetti(r, [D.colors[e.color].main, D.colors[e.color].light, '#fff'], 16, 0.6);
       await devHold('farblauf');
     }
@@ -1356,7 +1358,7 @@ screen('game', (root, params = {}) => {
     }
   }
   async function menu() {
-    const rules = `<p class="rules">Leere als Erste deinen <b>Schatzstapel</b>. Auf die Kaskaden in der Mitte kommt immer die nächste Zahl, von 1 bis 12. <b>Kometen</b> passen überall. Legst du eine Handkarte auf eine deiner Ablagen, endet dein Zug.${cfg.farblauf ? ` ${cfg.farblauf} gleiche Farben in Folge auf einer Kaskade bringen eine Bonuskarte.` : ''}</p>
+    const rules = `<p class="rules">Leere als Erste deinen <b>Schatzstapel</b>. Auf die Kaskaden in der Mitte kommt immer die nächste Zahl, von 1 bis 12. <b>Kometen</b> passen überall. Legst du eine Handkarte auf eine deiner Ablagen, endet dein Zug.${cfg.farblauf ? ` Jede ${cfg.farblauf === 2 ? 'zweite' : cfg.farblauf === 3 ? 'dritte' : cfg.farblauf + '.'} Karte in einem Zug bringt eine Bonuskarte (Lauf).` : ''}</p>
       <p class="rules-cfg">${cfg.cascades} Kaskaden · ${cfg.hand} Handkarten · ${cfg.discards} Ablagen · Schatz&nbsp;${cfg.stocks ? cfg.stocks[0] : cfg.stock}</p>
       ${match.note ? `<p class="rules-note">${esc(match.note)}</p>` : ''}`;
     const v = await modal({
@@ -1403,7 +1405,7 @@ screen('game', (root, params = {}) => {
       case 'chain':
         return Z.chain;
       case 'farblauf':
-        return $('.casc .pips', Z.casc) ? $('.casc .pips', Z.casc).closest('.casc') : Z.casc;
+        return Z.chain.classList.contains('on') ? Z.chain : Z.casc;
       case 'talisman':
         return Z.tal;
     }
@@ -1413,7 +1415,7 @@ screen('game', (root, params = {}) => {
     let text = step.text;
     if (step.focus === 'hand') text = `Du hast ${cfg.hand} Handkarten. Spielst du alle aus, ziehst du sofort ${cfg.hand} neue.`;
     if (step.focus === 'discards') text = `Mit einer Handkarte auf eine deiner ${cfg.discards} Ablagen beendest du den Zug. Sortiere sie gut!`;
-    if (step.focus === 'farblauf' && cfg.farblauf) text = `${cfg.farblauf === 2 ? 'Zwei' : cfg.farblauf === 3 ? 'Drei' : cfg.farblauf} Karten derselben Farbe hintereinander ergeben einen Farblauf. Die Punkte an der Kaskade zeigen, wie weit du bist.`;
+    if (step.focus === 'farblauf' && cfg.farblauf) text = `Jede ${cfg.farblauf === 2 ? 'zweite' : cfg.farblauf === 3 ? 'dritte' : cfg.farblauf + '.'} Karte in einem Zug ist ein Lauf und bringt eine Bonuskarte. Die Punkte an der Kette zeigen, wie weit du bist.`;
     if (step.focus === 'talisman' && tal) text = `Dein Talisman „${tal.name}“: ${tal.desc} Einmal pro Partie, tippe oben auf das Symbol.`;
     return text;
   }
@@ -1493,7 +1495,7 @@ screen('game', (root, params = {}) => {
     let f = null;
     if (want('comet') && (me.hand.includes(COMET) || top(me.stock) === COMET)) f = 'comet';
     else if (want('chain') && g.chain >= 2) f = 'chain';
-    else if (want('farblauf') && cfg.farblauf > 1 && g.cascades.some((c) => c.length && runLen(c) % cfg.farblauf === cfg.farblauf - 1)) f = 'farblauf';
+    else if (want('farblauf') && cfg.farblauf > 1 && g.turn === 0 && g.chain >= 1) f = 'farblauf';
     else if (want('talisman') && tal && !extra.talismanUsed && me.stats.turns >= 2) f = 'talisman';
     if (f) showCoach(step(f), false);
   }

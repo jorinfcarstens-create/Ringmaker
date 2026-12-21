@@ -2,6 +2,7 @@
 // Jeder Zug von Mensch und KI läuft durch applyMove; es gibt keine zweite Regelquelle.
 //
 // Karte = Zahl: 0 = Komet (Joker), sonst farbe*16 + wert (farbe 0..3, wert 1..max).
+// Die Farbe hängt fest an der Zahl (1-3, 4-6, 7-9, 10-12): eine Zahl, eine Farbe.
 
 export const COMET = 0;
 export const mk = (c, v) => c * 16 + v;
@@ -18,7 +19,8 @@ export const DEFAULTS = {
   copies: 3, // Kopien je Farbe und Wert
   max: 12,
   colors: 4,
-  farblauf: 3, // so viele gleichfarbige Karten in Folge geben eine Bonuskarte (0 = aus)
+  farblauf: 3, // "Lauf": jede so-vielte Karte in einem Zug bringt eine Bonuskarte (0 = aus)
+  luck: 0.9, // Pechschutz: Chance, bei einem Zug ohne spielbare Karte eine passende nachzuziehen (0 = aus)
   maxTurns: 600,
   first: 0,
 };
@@ -40,10 +42,12 @@ export function shuffle(arr, state) {
   return arr;
 }
 
+export const cardOf = (v, cfg = DEFAULTS) => mk(Math.floor(((v - 1) * cfg.colors) / cfg.max), v);
+
 export function buildDeck(cfg) {
   const deck = [];
   for (let k = 0; k < cfg.copies; k++)
-    for (let c = 0; c < cfg.colors; c++) for (let v = 1; v <= cfg.max; v++) deck.push(mk(c, v));
+    for (let c = 0; c < cfg.colors; c++) for (let v = 1; v <= cfg.max; v++) deck.push(cardOf(v, cfg));
   for (let k = 0; k < cfg.comets; k++) deck.push(COMET);
   return deck;
 }
@@ -139,7 +143,37 @@ function startTurn(state, events) {
   pl.stats.turns++;
   events.push({ e: 'turn', p });
   const miss = state.cfg.hand - pl.hand.length;
-  if (miss > 0) drawCards(state, p, miss, events, 'turn');
+  const got = miss > 0 ? drawCards(state, p, miss, events, 'turn') : 0;
+  if (got && state.cfg.luck) luckyDraw(state, p, got, events);
+}
+
+function anyPlay(state, pl) {
+  const needs = new Set(state.cascades.map((c) => c.length + 1));
+  const ok = (c) => c === COMET || needs.has(c & 15);
+  if (pl.stock.length && ok(top(pl.stock))) return true;
+  for (const c of pl.hand) if (ok(c)) return true;
+  for (const d of pl.discards) if (d.length && ok(top(d))) return true;
+  return false;
+}
+
+// Pechschutz, gleich für beide Seiten: Wer nach dem Nachziehen gar nichts legen kann,
+// bekommt meist statt der letzten gezogenen Karte eine passende aus dem Nachziehstapel.
+function luckyDraw(state, p, got, events) {
+  const pl = state.players[p];
+  if (anyPlay(state, pl)) return;
+  if (rnd(state) >= state.cfg.luck) return;
+  const needs = new Set(state.cascades.map((c) => c.length + 1));
+  const d = state.draw;
+  for (let k = d.length - 1; k >= Math.max(0, d.length - 40); k--) {
+    if (d[k] !== COMET && !needs.has(d[k] & 15)) continue;
+    const hi = pl.hand.length - 1; // zuletzt gezogene Karte
+    const old = pl.hand[hi];
+    pl.hand[hi] = d[k];
+    d[k] = old;
+    const ev = events[events.length - 1];
+    if (ev && ev.e === 'draw') ev.cards[ev.cards.length - 1] = pl.hand[hi];
+    return;
+  }
 }
 
 function endTurn(state, events) {
@@ -219,17 +253,15 @@ export function applyMove(state, m) {
     events.push({ e: 'play', p, from: m.from, i: m.i, to: m.to, card, as: casc.length, chain: state.chain });
 
     const fl = state.cfg.farblauf;
-    const run = fl ? runLen(casc) : 0;
-    const bonus = fl && run >= fl && run % fl === 0;
+    const bonus = fl > 0 && state.chain % fl === 0;
 
     if (casc.length === state.cfg.max) {
-      const cnt = [0, 0, 0, 0, 0, 0];
-      for (const cd of casc) if (cd !== COMET) cnt[cd >> 4]++;
-      const dom = Math.max(...cnt);
+      const pure = !casc.includes(COMET); // Reine Kaskade: ganz ohne Komet
+      const blitz = state.chain >= 5; // Blitzkaskade: im Schwung einer Kette ab 5 vollendet
       st.cascades++;
-      if (dom >= state.cfg.max / 2) st.colorCascades++;
-      if (dom === state.cfg.max) st.pureCascades++;
-      events.push({ e: 'complete', p, to: m.to, cards: casc.slice(), dom, domColor: cnt.indexOf(dom) });
+      if (blitz) st.colorCascades++;
+      if (pure) st.pureCascades++;
+      events.push({ e: 'complete', p, to: m.to, cards: casc.slice(), pure, blitz, domColor: card === COMET ? 3 : card >> 4 });
       for (const cd of casc) state.recycle.push(cd);
       casc.length = 0;
     }
@@ -243,7 +275,7 @@ export function applyMove(state, m) {
     }
     if (bonus) {
       st.farblauf++;
-      events.push({ e: 'farblauf', p, to: m.to, color: card >> 4, run });
+      events.push({ e: 'farblauf', p, to: m.to, color: card === COMET ? 3 : card >> 4, chain: state.chain });
       drawCards(state, p, 1, events, 'farblauf');
     }
     if (m.from === 'hand' && !pl.hand.length) drawCards(state, p, state.cfg.hand, events, 'refill');

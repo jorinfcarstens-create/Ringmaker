@@ -1,5 +1,5 @@
 // Kaskade – Offline-Speicher. Version hochzählen, wenn sich Dateien ändern.
-const CACHE = 'kaskade-v1';
+const CACHE = 'kaskade-v2';
 const FILES = [
   './', './index.html', './manifest.webmanifest',
   "./css/base.css",

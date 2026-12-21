@@ -7,7 +7,7 @@ export const REGIONS = [
   { id:'vulkan',   name:'Glutgipfel',       deck:'vulkan',  blurb:'Hier brodelt der Boden, und die Kometen sind heiß begehrt und selten.', starsNeeded: 9 },
   { id:'eiszeit',  name:'Frostschlucht',    deck:'eiszeit', blurb:'Im ewigen Schnee wird knapp gebaut: Hier reichen drei Kaskaden für ein ganzes Spiel.', starsNeeded: 22 },
   { id:'urmeer',   name:'Urmeerbucht',      deck:'urmeer',  blurb:'Wellen, Muscheln und fünf Kaskaden gleichzeitig. Zum Glück kann man hier schwimmen.', starsNeeded: 36 },
-  { id:'klippen',  name:'Donnerklippen',    deck:'klippen', blurb:'Auf den Felsen weht ein scharfer Wind, und Farbläufe zählen schon ab zwei Karten.', starsNeeded: 50 },
+  { id:'klippen',  name:'Donnerklippen',    deck:'klippen', blurb:'Auf den Felsen weht ein scharfer Wind, und schon jede zweite Karte eines Zuges bringt einen Lauf.', starsNeeded: 50 },
   { id:'museum',   name:'Das Urzeit-Museum',deck:'museum',  blurb:'Nachts wachen die Skelette auf und fordern dich zum großen Finale heraus.', starsNeeded: 65 },
 ];
 
@@ -183,7 +183,7 @@ export const OPPONENTS = [
     ['Autsch, ein Riss in der Mauer!','Du kratzt an meinem Fels.','Das hat gewackelt.'],
     ['Die Mauer hält.','Wieder nichts passiert, ich gewinne.'],
     ['Du hast die Mauer überwunden.','Starker Auftritt.'],
-    {stock:17,farblauf:2},'Schon zwei gleichfarbige Karten in Folge bringen einen Farblauf!',false),
+    {stock:17,farblauf:2},'Hier bringt schon jede zweite Karte eines Zuges eine Bonuskarte!',false),
   opp('felsi','Felsi','klippen','pachy','#a07856','headphones',4,0.19,[1.0,0.9,0.8,1.3],'Ordnungsfels',
     'Meine Ablagen sehen immer aus wie aus dem Katalog.',
     ['Perfekt einsortiert.','Alles an seinem Platz.','So macht man das.'],
@@ -197,7 +197,7 @@ export const OPPONENTS = [
     ['Du nimmst mir den Wind aus den Segeln.','Oha, hoch hinaus!','Das war Rückenwind für dich.'],
     ['Mit dem Wind zum Sieg.','Der Himmel gehört mir!'],
     ['Der Wind hat gedreht.','Du fliegst höher als ich.'],
-    {stock:18,farblauf:2},'Farbläufe zählen hier schon ab der zweiten Karte.',false),
+    {stock:18,farblauf:2},'Lauf schon bei jeder zweiten Karte eines Zuges.',false),
   opp('donnerhall','Donnerhall','klippen','bronto','#7a6aa8','leaf',4,0.13,[1.1,1.0,1.4,0.9],'Kettendonner',
     'Meine Ketten grollen wie ein Gewitter. Hör gut zu!',
     ['Es donnert!','Eine Kette, ein Donnerschlag.','Blitz und Treffer!'],
@@ -211,7 +211,7 @@ export const OPPONENTS = [
     ['Du bist hartnäckig, das mag ich.','Ein Kratzer in der Krone.','Respekt, Besucherin.'],
     ['Die Klippen bleiben meine.','Königlich gewonnen.'],
     ['Du trägst den Gipfel jetzt zu Recht.','Die Krone gebührt dir.'],
-    {stock:20,farblauf:2,comets:8},'Farblauf schon ab zwei Karten, aber nur 8 Kometen.',true),
+    {stock:20,farblauf:2,comets:8},'Lauf schon bei jeder zweiten Karte, aber nur 8 Kometen.',true),
 
   // ───────── Urzeit-Museum (6) ─────────
   opp('professor-knochen','Professor Knochen','museum','rex','#e9e1c9','glasses',4,0.1,[1.0,1.0,1.2,1.2],'Gelehrter Taktiker',
@@ -241,7 +241,7 @@ export const OPPONENTS = [
     ['Das war nicht archiviert.','Gut gesehen!','Du hast Köpfchen.'],
     ['Akte geschlossen: gewonnen.','Alles abgeheftet.'],
     ['Eine Akte für dich: ausgezeichnet.','Du hast alles im Blick.'],
-    {stock:21,farblauf:2},'Farbläufe zählen schon ab der zweiten Karte.',false),
+    {stock:21,farblauf:2},'Lauf schon bei jeder zweiten Karte eines Zuges.',false),
   opp('kurator-kreide','Kurator Kreide','museum','spino','#bfae8a','star',4,0.01,[1.3,1.2,1.3,1.1],'Kurator der Nacht',
     'Wenn der Mond aufgeht, werde ich richtig wach.',
     ['Die Nacht ist mein Verbündeter.','Wie im Mondlicht gespielt.','Ein stilles Meisterstück.'],
@@ -255,7 +255,7 @@ export const OPPONENTS = [
     ['Beeindruckend!','Du lernst unerhört schnell.','Das Museum zittert.'],
     ['Die Urzeit lebt weiter.','Ein Meisterstück, nicht wahr?'],
     ['Du gehörst in die Ausstellung.','Das Museum verneigt sich.'],
-    {stock:24,hand:6,discards:3,farblauf:2},'6 Handkarten, 3 Ablagen und Farbläufe ab zwei Karten. Das große Finale!',true),
+    {stock:24,hand:6,discards:3,farblauf:2},'6 Handkarten, 3 Ablagen und Lauf bei jeder zweiten Karte. Das große Finale!',true),
 ];
 
 export const TALISMANS = [
@@ -281,12 +281,12 @@ export const ACHIEVEMENTS = [
   A('kometenfreundin','Kometenfreundin','Spiele {n} Kometen aus.','cometsPlayed',[5,40,150],[20,70,200],'comet'),
   A('kometenregen','Kometenregen','Spiele {n} Kometen aus.','cometsPlayed',[600,2500],[400,1500],'comet'),
   A('kette','Kettenreaktion','Schaffe in einem Zug eine Kette aus {n} Karten.','maxChain',[4,7,10,14],[20,60,150,400],'chart'),
-  A('farblauf','Farbenfroh','Schaffe {n} Farbläufe.','farblauf',[3,20,80],[20,60,150],'star'),
-  A('farblauf-gross','Regenbogenläuferin','Schaffe {n} Farbläufe.','farblauf',[300,1000,3000],[300,800,2000],'star'),
+  A('farblauf','Gut im Lauf','Schaffe {n} Läufe.','farblauf',[3,20,80],[20,60,150],'star'),
+  A('farblauf-gross','Dauerläuferin','Schaffe {n} Läufe.','farblauf',[300,1000,3000],[300,800,2000],'star'),
   A('kaskaden','Kaskadenbauerin','Schließe {n} Kaskaden ab.','cascades',[3,25,100],[20,70,200],'tower'),
   A('kaskaden-gross','Wasserfall','Schließe {n} Kaskaden ab.','cascades',[500,2000,6000],[400,1200,3500],'tower'),
-  A('farbkaskade','Farbenspiel','Schließe {n} Farbkaskaden ab.','colorCascades',[1,10,50,200],[25,70,180,500],'heart'),
-  A('reinkaskade','Reinste Farbe','Schließe {n} Kaskaden in nur einer Farbe ab.','pureCascades',[1,5,20],[100,300,900],'medal'),
+  A('farbkaskade','Blitzmerkerin','Schließe {n} Blitzkaskaden ab (Kaskade in einer Kette ab 5).','colorCascades',[1,10,50,200],[25,70,180,500],'heart'),
+  A('reinkaskade','Ganz ohne Hilfe','Schließe {n} Kaskaden ab, in denen kein Komet liegt.','pureCascades',[3,25,150],[30,120,500],'medal'),
   A('sterne','Sternensammlerin','Sammle insgesamt {n} Sterne.','stars',[10,40,96],[50,150,500],'star'),
   A('sterne-hoch','Sternenhimmel','Sammle insgesamt {n} Sterne.','stars',[24,64],[100,300],'star'),
   A('muscheln','Muschelsucherin','Verdiene insgesamt {n} Muscheln.','shellsEarned',[500,3000,10000],[30,100,300],'shell'),
@@ -401,7 +401,7 @@ export const ALBUM = [
 const T = (level, title) => ({ level, title });
 export const TITLES = [
   T(1,'Ei-Hüterin'), T(2,'Nestwärmerin'), T(3,'Farnläuferin'), T(5,'Spurenleserin'), T(7,'Fährtensucherin'),
-  T(10,'Kometenfängerin'), T(13,'Muschelsammlerin'), T(16,'Kettenknüpferin'), T(20,'Kaskadenkundige'), T(25,'Farblauf-Fee'),
+  T(10,'Kometenfängerin'), T(13,'Muschelsammlerin'), T(16,'Kettenknüpferin'), T(20,'Kaskadenkundige'), T(25,'Lauf-Fee'),
   T(30,'Schatzhüterin'), T(35,'Glutwanderin'), T(40,'Eiszeit-Entdeckerin'), T(45,'Urmeer-Seglerin'), T(50,'Klippenkletterin'),
   T(60,'Fossilienfinderin'), T(70,'Kometenmeisterin'), T(80,'Dino-Flüsterin'), T(90,'Rudelführerin'), T(100,'Hüterin der Kaskaden'),
   T(120,'Urzeit-Kennerin'), T(140,'Meisterin der Ketten'), T(160,'Raptor-Bändigerin'), T(180,'Schatzmeisterin'), T(200,'Sternenwächterin'),
@@ -413,11 +413,11 @@ export const TIPS = [
   'Spiele zuerst vom Schatzstapel: Er entscheidet das Spiel.',
   'Leg Karten auf der Ablage nach absteigender Zahl, das hält sie ordentlich.',
   'Lange Ketten sind schön, aber vergiss dein Ziel nicht.',
-  'Drei gleiche Farben in Folge bringen einen Farblauf und eine Bonuskarte.',
+  'Jede dritte Karte in einem Zug ist ein Lauf und bringt eine Bonuskarte.',
   'Achte darauf, was dein Gegner gerade braucht, und blockiere es.',
   'Eine leere Hand wird sofort wieder aufgefüllt. Nutze das für lange Ketten.',
   'Auf der Ablage endet dein Zug. Überlege vorher, was du noch spielen kannst.',
-  'Eine Farbkaskade bringt mehr Muscheln, also baue gern in einer Farbe.',
+  'Die Farbe verrät die Höhe: 1–3, 4–6, 7–9 und 10–12 gehören zusammen.',
   'Der Talisman „Blick“ ist gratis. Nutze ihn, bevor du dich entscheidest.',
   'Gegner mit mehr Sternen sind schlauer. Dein Lieblingsdino lohnt sich trotzdem.',
   'Jeden Tag wartet eine Aufgabe auf dich. Das gibt Muscheln und neue Dinos.',
@@ -431,7 +431,7 @@ export const TUTORIAL = [
   { title:'Die Ablagen', text:'Mit einer Handkarte auf eine deiner vier Ablagen beendest du den Zug. Sortiere sie gut!', focus:'discards' },
   { title:'Kometen', text:'Ein Komet ist ein Joker und passt auf jede Zahl. Schau, wo er am meisten hilft.', focus:'comet' },
   { title:'Ketten', text:'Je mehr Karten du in einem Zug spielst, desto größer die Kette. Das gibt Muscheln!', focus:'chain' },
-  { title:'Farbläufe', text:'Drei Karten derselben Farbe hintereinander ergeben einen Farblauf. Dafür gibt es eine Bonuskarte.', focus:'farblauf' },
+  { title:'Der Lauf', text:'Jede dritte Karte, die du in einem Zug spielst, bringt dir eine Bonuskarte. So bleibst du im Fluss.', focus:'farblauf' },
   { title:'Talismane', text:'Talismane helfen dir in kniffligen Momenten, zum Beispiel mit einem Blick auf deinen Stapel.', focus:'talisman' },
 ];
 
@@ -441,9 +441,9 @@ export const DAILY_TWISTS = [
   { id:'kometenflaute',name:'Kometenflaute',    desc:'Keine Kometen, nur Handwerk.', rules:{ stock:12, comets:0 } },
   { id:'drei-kaskaden',name:'Enge Mitte',        desc:'Nur drei Kaskaden in der Mitte.', rules:{ stock:12, cascades:3 } },
   { id:'fuenf-kaskaden',name:'Breite Mitte',     desc:'Fünf Kaskaden, viel Platz.', rules:{ stock:14, cascades:5 } },
-  { id:'farbrausch', name:'Farbrausch',         desc:'Schon zwei gleichfarbige Karten ergeben einen Farblauf.', rules:{ stock:12, farblauf:2 } },
+  { id:'farbrausch', name:'Rückenwind',         desc:'Schon jede zweite Karte eines Zuges bringt eine Bonuskarte.', rules:{ stock:12, farblauf:2 } },
   { id:'sparablagen',name:'Sparablagen',        desc:'Nur drei Ablagen. Räume klug auf.', rules:{ stock:12, discards:3 } },
   { id:'grosse-hand',name:'Volle Hand',         desc:'Sechs Handkarten, mehr Auswahl.', rules:{ stock:12, hand:6 } },
   { id:'kleine-hand',name:'Handverlesen',       desc:'Nur vier Handkarten. Weniger ist mehr.', rules:{ stock:10, hand:4 } },
-  { id:'ohne-farbe', name:'Farblos glücklich',  desc:'Farbläufe sind heute ausgeschaltet.', rules:{ stock:12, farblauf:0 } },
+  { id:'ohne-farbe', name:'Ohne Rückenwind',  desc:'Heute gibt es keine Bonuskarten für Läufe.', rules:{ stock:12, farblauf:0 } },
 ];

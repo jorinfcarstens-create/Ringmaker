@@ -91,7 +91,7 @@ function buildStats() {
     ['chart', 'Längste Kette', nf(st('maxChain')), '#F7B500'],
     ['cards', 'Karten gespielt', nf(st('cardsPlayed')), '#2FB7B0'],
     ['tower', 'Kaskaden', nf(st('cascades')), '#5B7FE0'],
-    ['star', 'Farbläufe', nf(st('farblauf')), '#FF9A5C'],
+    ['star', 'Läufe', nf(st('farblauf')), '#FF9A5C'],
     ['calendar', 'Tagesserie', nf(P.dailyStreak()) + (st('dailyStreakBest') > P.dailyStreak() ? ` <small>(Rekord ${nf(st('dailyStreakBest'))})</small>` : ''), '#FF6F61'],
     ['tower', 'Turm-Rekord', st('towerBest') ? 'Etage ' + nf(st('towerBest')) : '–', '#9B6DDE'],
     ['book', 'Album', P.albumCount() + '/' + ALBUM.length, '#3DBB78'],

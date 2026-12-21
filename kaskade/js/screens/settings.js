@@ -4,6 +4,7 @@ import { icon, cardSVG, cardBackSVG, dinoSVG } from '../art.js';
 import { setSound, setMusic, setTheme, sfx, initAudio } from '../audio.js';
 import * as P from '../progress.js';
 import { TUTORIAL } from '../data.js';
+import { cardOf } from '../engine.js';
 
 // ---------- Spielstand sichern ----------
 export async function backupSave() {
@@ -50,14 +51,14 @@ function applySettings() {
 
 // ---------- So wird gespielt ----------
 const art = {
-  goal: () => `<div class="tu-stack">${[0, 1, 2].map((i) => `<div class="card" style="--i:${i}">${cardBackSVG(P.S.back)}</div>`).join('')}<div class="card top">${cardSVG(16 + 7, P.S.deck)}</div></div><span class="tu-flag">${icon('trophy')}</span>`,
-  cascades: () => `<div class="tu-casc">${[1, 2, 3, 4].map((v, i) => `<div class="card" style="--i:${i}">${cardSVG((i % 4) * 16 + v, P.S.deck)}</div>`).join('')}<span class="tu-next">5?</span></div>`,
-  treasure: () => `<div class="tu-stack">${[0, 1, 2].map((i) => `<div class="card" style="--i:${i}">${cardBackSVG(P.S.back)}</div>`).join('')}<div class="card top glow">${cardSVG(32 + 1, P.S.deck)}</div></div>`,
-  hand: () => `<div class="tu-fan">${[1 + 16, 5, 32 + 9, 0, 48 + 3].map((c, i) => `<div class="card" style="--i:${i - 2}">${cardSVG(c, P.S.deck)}</div>`).join('')}</div>`,
-  discards: () => `<div class="tu-disc">${[48 + 9, 16 + 6, 0, 2].map((c, i) => (i < 2 ? `<div class="card">${cardSVG(c, P.S.deck)}</div>` : `<div class="card slot"></div>`)).join('')}</div>`,
+  goal: () => `<div class="tu-stack">${[0, 1, 2].map((i) => `<div class="card" style="--i:${i}">${cardBackSVG(P.S.back)}</div>`).join('')}<div class="card top">${cardSVG(cardOf(7), P.S.deck)}</div></div><span class="tu-flag">${icon('trophy')}</span>`,
+  cascades: () => `<div class="tu-casc">${[1, 2, 3, 4].map((v, i) => `<div class="card" style="--i:${i}">${cardSVG(cardOf(v), P.S.deck)}</div>`).join('')}<span class="tu-next">5?</span></div>`,
+  treasure: () => `<div class="tu-stack">${[0, 1, 2].map((i) => `<div class="card" style="--i:${i}">${cardBackSVG(P.S.back)}</div>`).join('')}<div class="card top glow">${cardSVG(cardOf(1), P.S.deck)}</div></div>`,
+  hand: () => `<div class="tu-fan">${[cardOf(1), cardOf(5), cardOf(9), 0, cardOf(3)].map((c, i) => `<div class="card" style="--i:${i - 2}">${cardSVG(c, P.S.deck)}</div>`).join('')}</div>`,
+  discards: () => `<div class="tu-disc">${[cardOf(9), cardOf(6), 0, 2].map((c, i) => (i < 2 ? `<div class="card">${cardSVG(c, P.S.deck)}</div>` : `<div class="card slot"></div>`)).join('')}</div>`,
   comet: () => `<div class="tu-one"><div class="card big glow">${cardSVG(0, P.S.deck)}</div></div>`,
-  chain: () => `<div class="tu-casc">${[3, 4, 5, 6].map((v, i) => `<div class="card" style="--i:${i}">${cardSVG(((i + 1) % 4) * 16 + v, P.S.deck)}</div>`).join('')}<span class="tu-badge">×4</span></div>`,
-  farblauf: () => `<div class="tu-casc">${[6, 7, 8].map((v, i) => `<div class="card" style="--i:${i}">${cardSVG(16 + v, P.S.deck)}</div>`).join('')}<span class="tu-badge sun">+1</span></div>`,
+  chain: () => `<div class="tu-casc">${[3, 4, 5, 6].map((v, i) => `<div class="card" style="--i:${i}">${cardSVG(cardOf(v), P.S.deck)}</div>`).join('')}<span class="tu-badge">×4</span></div>`,
+  farblauf: () => `<div class="tu-casc">${[6, 7, 8].map((v, i) => `<div class="card" style="--i:${i}">${cardSVG(cardOf(v), P.S.deck)}</div>`).join('')}<span class="tu-badge sun">+1</span></div>`,
   talisman: () => `<div class="tu-one"><span class="tal-big" style="--c:#4AA8F0">${icon('eye')}</span></div>`,
 };
 export function showRules(startAt = 0) {
@@ -173,6 +174,8 @@ screen('settings', (root) => {
   const data = h(`<section class="set-sec"><h3>Spielstand</h3><div class="set-list panel">
     <button class="set-row" data-export><span class="set-ic" style="--c:#2FB7B0">${icon('gift')}</span><span class="grow"><b>Spielstand sichern</b><small class="bk-when">${last ? 'Zuletzt am ' + last : 'Noch nie gesichert'}</small></span><span class="chev">${icon('back')}</span></button>
     <button class="set-row" data-import><span class="set-ic" style="--c:#5B7FE0">${icon('undo')}</span><span class="grow"><b>Spielstand laden</b><small>Aus einer gesicherten Datei</small></span><span class="chev">${icon('back')}</span></button>
+    <button class="set-row" data-copy><span class="set-ic" style="--c:#9B6DDE">${icon('cards')}</span><span class="grow"><b>Als Text kopieren</b><small>Zum Umziehen auf ein anderes Gerät oder eine neue Adresse</small></span><span class="chev">${icon('back')}</span></button>
+    <button class="set-row" data-paste><span class="set-ic" style="--c:#F7B500">${icon('book')}</span><span class="grow"><b>Aus Text laden</b><small>Kopierten Spielstand einfügen</small></span><span class="chev">${icon('back')}</span></button>
     <button class="set-row danger" data-reset><span class="set-ic" style="--c:#FF6F61">${icon('close')}</span><span class="grow"><b>Fortschritt löschen</b><small>Alles auf Anfang</small></span><span class="chev">${icon('back')}</span></button>
   </div><input type="file" accept=".json,application/json,text/plain" hidden></section>`);
   tap($('[data-export]', data), async () => {
@@ -183,17 +186,13 @@ screen('settings', (root) => {
     input.value = '';
     input.click();
   });
-  input.addEventListener('change', async () => {
-    const f = input.files && input.files[0];
-    if (!f) return;
-    let text = '',
-      o = null;
+  const tryImport = async (text) => {
+    let o = null;
     try {
-      text = await f.text();
-      o = JSON.parse(text);
+      o = JSON.parse(text.trim());
       if (!o || o.app !== 'kaskade' || !o.save) throw new Error();
     } catch (e) {
-      modal({ title: 'Das passt nicht ganz', html: '<p>Diese Datei ist kein Kaskade-Spielstand. Wähle bitte die Datei, die du beim Sichern bekommen hast.</p>' });
+      modal({ title: 'Das passt nicht ganz', html: '<p>Das ist kein Kaskade-Spielstand. Nimm bitte genau das, was du beim Sichern bekommen hast.</p>' });
       return;
     }
     const sv = o.save;
@@ -209,7 +208,7 @@ screen('settings', (root) => {
     });
     if (!ok) return;
     try {
-      P.importSave(text);
+      P.importSave(text.trim());
       applySettings();
       sfx('unlock');
       toast('Willkommen zurück! Dein Spielstand ist da.');
@@ -217,6 +216,46 @@ screen('settings', (root) => {
     } catch (e) {
       modal({ title: 'Hoppla', html: `<p>${esc(e.message || 'Der Spielstand ließ sich nicht laden.')}</p>` });
     }
+  };
+  input.addEventListener('change', async () => {
+    const f = input.files && input.files[0];
+    if (!f) return;
+    let text = '';
+    try {
+      text = await f.text();
+    } catch (e) {}
+    tryImport(text);
+  });
+  // Umzug als Text: funktioniert überall, auch wo Dateien nicht gehen
+  const TA = 'width:100%;height:120px;border:3px solid var(--ink);border-radius:14px;padding:10px;font:600 12px ui-monospace,monospace;background:#fff;color:var(--ink);-webkit-user-select:text;user-select:text;resize:none';
+  tap($('[data-copy]', data), async () => {
+    const text = P.exportSave();
+    $('.bk-when', data).textContent = 'Zuletzt heute';
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('Kopiert! Füge den Text im neuen Spiel unter „Aus Text laden“ ein.', 3600);
+    } catch (e) {
+      const m = modal({ title: 'Spielstand als Text', html: `<p>Halte den Text gedrückt, wähle „Alles auswählen“ und dann „Kopieren“.</p><textarea readonly style="${TA}"></textarea>`, buttons: [{ label: 'Fertig', cls: 'primary', value: true }] });
+      const ta = document.querySelector('#overlay .modal textarea');
+      if (ta) {
+        ta.value = text;
+        ta.addEventListener('focus', () => ta.select());
+      }
+      await m;
+    }
+  });
+  tap($('[data-paste]', data), async () => {
+    const m = modal({
+      title: 'Aus Text laden',
+      html: `<p>Füge hier den kopierten Spielstand ein.</p><textarea style="${TA}" placeholder="Hier einfügen"></textarea>`,
+      buttons: [
+        { label: 'Laden', cls: 'primary', value: true },
+        { label: 'Abbrechen', value: false },
+      ],
+      dismiss: false,
+    });
+    const ta = document.querySelector('#overlay .modal textarea');
+    if ((await m) && ta && ta.value.trim()) tryImport(ta.value);
   });
   tap($('[data-reset]', data), async () => {
     const a = await modal({

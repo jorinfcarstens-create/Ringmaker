@@ -77,12 +77,61 @@ function merge(base, o) {
   }
   return base;
 }
+// ---------- Zweite Sicherung in IndexedDB ----------
+// localStorage und IndexedDB werden beide beschrieben; beim Start gewinnt der neuere Stand.
+// So überlebt der Fortschritt, wenn das Gerät einen der beiden Speicher leert.
+function idb(mode, fn) {
+  return new Promise((resolve) => {
+    try {
+      if (!globalThis.indexedDB) return resolve(null);
+      const rq = globalThis.indexedDB.open('kaskade', 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore('kv');
+      rq.onerror = () => resolve(null);
+      rq.onsuccess = () => {
+        try {
+          const tx = rq.result.transaction('kv', mode);
+          const r = fn(tx.objectStore('kv'));
+          tx.oncomplete = () => resolve(r ? r.result : null);
+          tx.onerror = tx.onabort = () => resolve(null);
+        } catch (e) {
+          resolve(null);
+        }
+      };
+    } catch (e) {
+      resolve(null);
+    }
+  });
+}
+let mirrorTimer = 0;
+function mirror(text) {
+  if (!globalThis.indexedDB) return;
+  clearTimeout(mirrorTimer);
+  mirrorTimer = setTimeout(() => idb('readwrite', (st) => st.put(text, KEY)), 400);
+}
+// Beim Start aufrufen (nach load): holt den Stand aus IndexedDB, falls er neuer ist oder localStorage leer.
+export async function restoreMirror() {
+  const raw = await idb('readonly', (st) => st.get(KEY));
+  if (!raw) return false;
+  try {
+    const o = JSON.parse(raw);
+    if (o && o.v === 1 && (o.savedAt || 0) > (S.savedAt || 0)) {
+      S = merge(fresh(), o);
+      backend.set(JSON.stringify(S));
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
 let listeners = [];
 export function onChange(fn) {
   listeners.push(fn);
 }
 export function save() {
-  backend.set(JSON.stringify(S));
+  S.savedAt = Date.now();
+  const text = JSON.stringify(S);
+  backend.set(text);
+  mirror(text);
   for (const fn of listeners) fn(S);
 }
 export function resetAll() {
@@ -418,10 +467,10 @@ export function finishMatch(match, g, extra = {}, rnd = Math.random) {
     giveShells('Fürs Mitspielen', 5 + Math.min(10, st.stockPlays));
   }
   if (st.maxChain >= 5) giveShells('Kette ×' + st.maxChain, st.maxChain * 2);
-  if (st.farblauf) giveShells(st.farblauf === 1 ? 'Farblauf' : st.farblauf + ' Farbläufe', st.farblauf * 2);
+  if (st.farblauf) giveShells(st.farblauf === 1 ? 'Lauf' : st.farblauf + ' Läufe', st.farblauf);
   if (st.cascades) giveShells(st.cascades === 1 ? 'Kaskade vollendet' : st.cascades + ' Kaskaden vollendet', st.cascades * 3);
-  if (st.colorCascades) giveShells('Farbkaskade', st.colorCascades * 10);
-  if (st.pureCascades) giveShells('Reine Kaskade!', st.pureCascades * 100);
+  if (st.colorCascades) giveShells(st.colorCascades === 1 ? 'Blitzkaskade' : st.colorCascades + ' Blitzkaskaden', st.colorCascades * 10);
+  if (st.pureCascades) giveShells('Kaskade ohne Komet', st.pureCascades * 5);
 
   if (match.kind === 'journey') {
     const id = match.id;
@@ -469,7 +518,7 @@ export function finishMatch(match, g, extra = {}, rnd = Math.random) {
 
   // Album: ein Fund pro Sieg, Glücksfund bei Niederlage, Extra bei besonderen Zügen
   if (won || rnd() < 0.25) res.album.push(grantAlbum(false, rnd));
-  if (st.maxChain >= 8 || st.colorCascades > 0) res.album.push(grantAlbum(true, rnd));
+  if (st.maxChain >= 10) res.album.push(grantAlbum(true, rnd));
 
   const xp = st.plays + (won ? 40 : 10) + bits(mask) * 10;
   res.xp = xp;
