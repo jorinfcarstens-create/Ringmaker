@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kaskade – Art-Galerie</title>
+<style>
+body{margin:0;background:#FFF6E5;font:700 13px system-ui,sans-serif;color:#2B3A2E}
+h2{margin:14px 10px 6px;font-size:16px}
+.row{display:flex;flex-wrap:wrap;gap:6px;padding:0 8px}
+.cell{display:flex;flex-direction:column;align-items:center;font-size:10px}
+.dino svg{width:84px;height:84px;display:block}
+.table{padding:8px;border-radius:12px;margin:6px 8px}
+.card{border-radius:12%/8.6%;overflow:hidden;box-shadow:0 2px 0 rgba(0,0,0,.25);flex:none}
+.card svg{display:block;width:100%;height:100%}
+.big .card{width:86px;height:120.4px}
+.small .card{width:44px;height:61.6px}
+.fan{display:flex;flex-direction:column}
+.fan .card{width:62px;height:86.8px;margin-top:-62px}
+.fan .card:first-child{margin-top:0}
+.icons{display:flex;flex-wrap:wrap;gap:8px;padding:8px}
+.icons div{width:44px;display:flex;flex-direction:column;align-items:center;font-size:8px}
+.icons svg{width:28px;height:28px;color:#2B3A2E}
+.region svg{width:100%;display:block;border-radius:14px}
+.region{padding:4px 8px}
+</style></head><body>
+<div id="app"></div>
+<script type="module">
+import * as A from '../js/art.js';
+const q = new URLSearchParams(location.search);
+const only = q.get('s');
+if (q.get('z')) document.head.insertAdjacentHTML('beforeend', `<style>.dino svg{width:${q.get('z')}px;height:${q.get('z')}px}</style>`);
+const $ = (h) => document.getElementById('app').insertAdjacentHTML('beforeend', h);
+const sec = (id, fn) => { if (!only || only.split(',').includes(id)) fn(); };
+sec('species', () => {
+  $('<h2>Arten × Stimmungen</h2>');
+  for (const s of A.SPECIES) {
+    $(`<div class="row">${['happy','think','sad','cheer'].map(m=>`<div class="cell dino">${A.dinoSVG({species:s,mood:m})}${s}/${m}</div>`).join('')}</div>`);
+  }
+});
+sec('moods', () => {
+  $('<h2>Stimmungen</h2>');
+  for (const s of ['rex','bronto','ptero','anky']) $(`<div class="row">${A.MOODS.map(m=>`<div class="cell dino">${A.dinoSVG({species:s,mood:m})}${m}</div>`).join('')}</div>`);
+});
+sec('acc', () => {
+  $('<h2>Accessoires</h2>');
+  $(`<div class="row">${A.ACCESSORIES.map((a,i)=>`<div class="cell dino">${A.dinoSVG({species:A.SPECIES[i%12],accessory:a,mood:'happy'})}${a}</div>`).join('')}</div>`);
+  $(`<div class="row">${A.ACCESSORIES.map((a,i)=>`<div class="cell dino">${A.dinoSVG({species:A.SPECIES[(i+5)%12],accessory:a,mood:'smug'})}${a}</div>`).join('')}</div>`);
+});
+sec('skel', () => {
+  $('<h2>Skelette & Eier</h2>');
+  $(`<div class="row">${A.SPECIES.map(s=>`<div class="cell dino">${A.dinoSVG({species:s,skeleton:true,mood:'happy'})}${s}</div>`).join('')}</div>`);
+  $(`<div class="row">${[0,1,2].map(c=>`<div class="cell dino">${A.eggSVG({color:'#BFE7C8',cracked:c})}egg ${c}</div>`).join('')}${A.eggSVG({color:'#FFD6E0',cracked:1}).replace('<svg','<svg width=84')}</div>`);
+});
+sec('decks', () => {
+  for (const id of Object.keys(A.DECKS)) {
+    const d = A.DECKS[id];
+    let h = `<h2>${d.name}</h2><div class="table big" style="background:${d.table.bg}"><div class="row">`;
+    for (let c=0;c<4;c++) h += `<div class="card" style="width:70px;height:98px">${A.cardSVG(c*16+[6,9,3,12][c],id)}</div>`;
+    h += `<div class="card" style="width:70px;height:98px">${A.cardSVG(0,id)}</div></div><div class="row small" style="margin-top:6px">`;
+    for (let c=0;c<4;c++) for (const v of [1,6,9,10]) h += `<div class="card">${A.cardSVG(c*16+v,id)}</div>`;
+    h += `<div class="card">${A.cardSVG(0,id)}</div></div></div>`;
+    $(h);
+  }
+});
+sec('cards', () => {
+  for (const id of Object.keys(A.DECKS)) {
+    const d = A.DECKS[id];
+    $(`<h2>Deck ${d.name}</h2>`);
+    let h = `<div class="table big" style="background:${d.table.bg}"><div class="row">`;
+    for (let c=0;c<4;c++) for (const v of [1,6,9,12]) h += `<div class="card">${A.cardSVG(c*16+v,id)}</div>`;
+    h += `<div class="card">${A.cardSVG(0,id)}</div><div class="card">${A.cardBackSVG(id)}</div></div></div>`;
+    h += `<div class="table small" style="background:${d.table.bg}">`;
+    for (let c=0;c<4;c++){ h+='<div class="row" style="margin-bottom:4px">'; for (let v=1;v<=12;v++) h += `<div class="card">${A.cardSVG(c*16+v,id)}</div>`; h+='</div>'; }
+    h += `<div class="row"><div class="card">${A.cardSVG(0,id)}</div><div class="fan">${[1,2,3,4].map(v=>`<div class="card">${A.cardSVG(((v-1)%4)*16+v,id)}</div>`).join('')}</div><div class="fan">${[6,9,10,11].map((v,i)=>`<div class="card">${A.cardSVG(i*16+v,id)}</div>`).join('')}</div></div></div>`;
+    $(h);
+  }
+});
+sec('backs', () => {
+  $('<h2>Rückseiten</h2>');
+  $(`<div class="row big">${A.BACKS.map(b=>`<div class="cell"><div class="card">${A.cardBackSVG(b.id)}</div>${b.name}</div>`).join('')}</div>`);
+});
+sec('icons', () => {
+  $('<h2>Icons</h2>');
+  $(`<div class="icons">${A.ICON_NAMES.map(n=>`<div>${A.icon(n)}${n}</div>`).join('')}</div>`);
+  $(`<div class="icons" style="background:#2B3A2E;color:#FFF6E5">${A.ICON_NAMES.map(n=>`<div style="color:#FFF6E5">${A.icon(n).replace('<svg','<svg style="color:#FFF6E5"')}</div>`).join('')}</div>`);
+});
+sec('regions', () => {
+  $('<h2>Regionen & Logo</h2>');
+  for (const r of A.REGIONS) $(`<div class="region">${A.regionArt(r)}</div>`);
+  $(`<div class="row"><div style="width:200px">${A.logoSVG()}</div><div style="width:64px">${A.logoSVG()}</div></div>`);
+});
+const sizes = [];
+for (const id of Object.keys(A.DECKS)) for (let c=0;c<4;c++) for (let v=1;v<=12;v++) sizes.push(A.cardSVG(c*16+v,id).length);
+window.__stats = { maxCard: Math.max(...sizes), avgCard: Math.round(sizes.reduce((a,b)=>a+b,0)/sizes.length), comet: A.cardSVG(0,'nest').length };
+window.__done = true;
+</script></body></html>
