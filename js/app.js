@@ -799,9 +799,12 @@ new MutationObserver(themed).observe(document.documentElement, { attributes: tru
 // ---- Start. Ältere Fassungen hatten einen eigenen Entwurf neben der Sammlung: als Ring übernehmen.
 for (const r of db.rings) r.params = normalize(r.params);
 db.stack = (db.stack || []).map((s) => (typeof s === 'string' ? { id: s, flip: false } : s)).filter((s) => getRing(s.id));
-if (db.draft?.dirty) {
-  const old = db.draftId && getRing(db.draftId);
-  saveRing({ name: old ? db.draft.name + ' (Entwurf)' : db.draft.name || 'Entwurf', params: normalize(db.draft.params) });
+if (db.draft?.params) {
+  const old = db.draftId && getRing(db.draftId), params = normalize(db.draft.params), same = (p) => JSON.stringify(normalize(p)) === JSON.stringify(params);
+  // Nur weglassen, was schon gespeichert ist oder nie angefasst wurde
+  if (db.draft.dirty || !(db.rings.some((r) => same(r.params)) || same(DEFAULTS))) {
+    saveRing({ name: old ? db.draft.name + ' (Entwurf)' : db.draft.name || 'Entwurf', params });
+  }
 }
 if (db.draft) { db.draft = null; db.draftId = null; persist(); }
 let start = 'rings';
