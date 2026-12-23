@@ -7,7 +7,7 @@ export const MATERIALS = {
   rose: { label: 'Roségold', note: '750', group: 'Gold', color: 0xe9a68c, metal: 1, density: 15.0 },
   red: { label: 'Rotgold', note: '750', group: 'Gold', color: 0xdf8a6c, metal: 1, density: 15.1 },
   white: { label: 'Weißgold', note: '750', group: 'Gold', color: 0xe6e0d2, metal: 1, density: 15.8 },
-  silver: { label: 'Silber', note: '925', group: 'Silber & Platin', color: 0xf7f5ef, metal: 1, density: 10.4 },
+  silver: { label: 'Silber', note: '925', group: 'Silber & Platin', color: 0xe4e1db, metal: 1, density: 10.4 },
   silverOx: { label: 'Silber', note: 'geschwärzt', group: 'Silber & Platin', color: 0x55565c, metal: 1, density: 10.4, rough: 0.32 },
   platinum: { label: 'Platin', note: '950', group: 'Silber & Platin', color: 0xd3d1cc, metal: 1, density: 20.1 },
   palladium: { label: 'Palladium', note: '950', group: 'Silber & Platin', color: 0xc9c7c4, metal: 1, density: 11.8 },
@@ -32,11 +32,11 @@ export const FINISHES = {
 };
 
 export const FORMS = {
-  band: { label: 'Band', hint: 'Die Schiene ist rundum gleich breit und stark' },
-  taper: { label: 'Verlauf', hint: 'Oben breiter und stärker, unten schmal' },
-  signet: { label: 'Siegel', hint: 'Kopf mit flacher Platte' },
+  band: { label: 'Band', hint: 'Rundum gleich breit und stark' },
+  taper: { label: 'Verlauf', hint: 'Oben breit und kräftig, unten schmal' },
+  slab: { label: 'Siegel, kantig', hint: 'Flache Platte, die Seiten gehen von der breitesten Stelle gerade hoch' },
+  signet: { label: 'Siegel, weich', hint: 'Flache Platte mit fließenden Schultern' },
   bombe: { label: 'Kuppel', hint: 'Gewölbter, voluminöser Kopf' },
-  slab: { label: 'Tafel', hint: 'Schlanker, kantiger Kopf mit flacher Platte und senkrechten Wänden, oben abgekantet und verzierbar' },
 };
 export const FACES = { oval: 'Oval', cushion: 'Kissen', square: 'Eckig', navette: 'Navette' };
 
@@ -132,7 +132,7 @@ export const STONE_LAYOUTS = {
 };
 export const SETTINGS = {
   flush: { label: 'Eingelassen', hint: 'Der Sitz ist in den Ring versenkt. Braucht genug Materialstärke – am besten ein breites, starkes Band oder ein Aufbau mit Kopf' },
-  bezel: { label: 'Zarge', hint: 'Ein Becher mit senkrechter Wand sitzt auf dem Ring und umschließt den Stein' },
+  bezel: { label: 'Zarge', hint: 'Ein glatter Rand umschließt den Stein rundum' },
   cone: { label: 'Kelch', hint: 'Ein Becher, der sich nach unten verjüngt. Für fließende Schultern den Aufbau „Verlauf“ dazu wählen' },
 };
 

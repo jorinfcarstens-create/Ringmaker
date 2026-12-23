@@ -28,7 +28,7 @@ export function saveRing({ id, name, params, thumb }) {
 
 export function deleteRing(id) {
   state.rings = state.rings.filter((r) => r.id !== id);
-  state.stack = state.stack.filter((x) => x !== id);
+  state.stack = state.stack.filter((x) => (x.id || x) !== id);
   if (state.draftId === id) state.draftId = null;
   persist();
 }

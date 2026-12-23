@@ -1,7 +1,7 @@
 // 3D-Bühne: zeigt einen oder mehrere Ringe, drehbar per Finger.
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { buildRing, normalize, ringExtents, EXTENT_STEPS } from './ring.js';
+import { buildRing, normalize, ringExtents, turnExtents, extentRange, nestOffset } from './ring.js';
 import { MATERIALS, FINISHES } from './catalog.js';
 import { textMaps } from './text.js';
 import { gemGeometry, gemMaterial } from './gems.js';
@@ -61,13 +61,33 @@ function backdropTexture(el) {
   return t;
 }
 
-export function makeMaterial(p, twoTone = false) {
+// Vollbild-Rechteck, das ein lineares Bild mit derselben ACES-Kurve wie three.js abtönt
+function toneQuad() {
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: { map: { value: null }, exposure: { value: 1 } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `uniform sampler2D map; uniform float exposure; varying vec2 vUv;
+      vec3 fit(vec3 v) { return (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081); }
+      void main() {
+        vec4 t = texture2D(map, vUv);
+        vec3 c = t.a > 0.001 ? t.rgb / t.a : vec3(0.0);
+        c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * (c * exposure / 0.6);
+        c = clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * fit(c), 0.0, 1.0);
+        gl_FragColor = vec4(mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)), t.a);
+      }`,
+    depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
+  }));
+  quad.frustumCulled = false;
+  return quad;
+}
+
+export function makeMaterial(p) {
   const m = MATERIALS[p.material] || MATERIALS.gold;
   const f = FINISHES[p.finish] || FINISHES.polished;
   const opacity = Math.min(p.opacity ?? 1, m.opacity ?? 1);
   return new THREE.MeshPhysicalMaterial({
-    color: twoTone ? 0xffffff : m.color,
-    vertexColors: twoTone,
+    color: 0xffffff, // die Farbe steckt in den Eckpunkten
+    vertexColors: true,
     metalness: m.metal,
     roughness: Math.min(1, Math.max(m.rough ?? 0, f.rough)),
     clearcoat: m.metal ? 0 : 0.6,
@@ -86,42 +106,42 @@ export function ringObject(params, quality) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(built.positions, 3));
   geo.setIndex(new THREE.BufferAttribute(built.indices, 1));
-  if (built.zone) { // Zweitmetall als Farbe je Eckpunkt
-    const c1 = new THREE.Color((MATERIALS[p.material] || MATERIALS.gold).color);
-    const c2 = new THREE.Color((MATERIALS[p.material2] || MATERIALS.silver).color);
-    const col = new Float32Array(built.zone.length * 3);
-    for (let i = 0; i < built.zone.length; i++) {
-      const c = built.zone[i] ? c2 : c1;
-      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+  const base = new THREE.Color((MATERIALS[p.material] || MATERIALS.gold).color);
+  const second = new THREE.Color((MATERIALS[p.material2] || MATERIALS.silver).color);
+  // Farbe je Eckpunkt: Haupt- oder Zweitmetall, in Vertiefungen dunkler (mit Patina fast schwarz)
+  const depth = 0.3 + 0.62 * p.patina;
+  const colors = (n, zone, shade) => {
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const c = zone && zone[i] ? second : base, k = shade ? 1 - depth * Math.min(1, Math.max(0, shade[i])) : 1;
+      col[i * 3] = c.r * k; col[i * 3 + 1] = c.g * k; col[i * 3 + 2] = c.b * k;
     }
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  }
+    return new THREE.BufferAttribute(col, 3);
+  };
+  geo.setAttribute('color', colors(built.positions.length / 3, built.zone, built.shade));
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, makeMaterial(p, !!built.zone));
+  if (built.walls) for (let i = 0, n = geo.attributes.normal; i < built.walls.length; i += 4) n.setXYZ(built.walls[i], built.walls[i + 1], built.walls[i + 2], built.walls[i + 3]);
+  const mesh = new THREE.Mesh(geo, makeMaterial(p));
   for (const e of built.extras) { // Fassungen: eigene Körper mit klaren Kanten
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(e.positions, 3));
     g.setIndex(new THREE.BufferAttribute(e.indices, 1));
+    g.setAttribute('color', colors(e.positions.length / 3, null, e.shade));
     g.computeVertexNormals();
-    mesh.add(new THREE.Mesh(g, built.zone ? makeMaterial(p, false) : mesh.material));
+    mesh.add(new THREE.Mesh(g, mesh.material));
   }
   for (const st of built.stones) {
-    const gem = new THREE.Mesh(gemGeometry(p.stoneShape, st.hu, st.hv, p.stoneTurn, p.stoneCut), gemMaterial(p.stoneColor, p.stoneCut));
+    const gem = new THREE.Mesh(gemGeometry(p.stoneShape, st.hl, st.hw, p.stoneCut), gemMaterial(p.stoneColor, p.stoneCut));
     gem.position.set(...st.pos);
-    gem.rotation.z = -st.a; // „oben“ des Steins zeigt vom Finger weg
+    gem.rotation.set(0, st.ang, -st.a, 'ZYX'); // „oben“ des Steins zeigt vom Finger weg
     gem.userData.shared = true;
     mesh.add(gem);
   }
   return { mesh, built, p };
 }
 
-// Abstand, den Ring B hinter Ring A braucht, damit beide sich berühren,
-// aber nicht durchdringen (V- und Wellenringe schmiegen sich ineinander).
-function nestOffset(a, b) {
-  let m = -Infinity;
-  for (let k = 0; k < EXTENT_STEPS; k++) if (a.hi[k] > -1e9 && b.lo[k] < 1e9) m = Math.max(m, a.hi[k] - b.lo[k]);
-  return m > -1e9 ? m : 0;
-}
+// Ringe mit Stein zeigt die Vorschau weiter von oben
+export const viewFor = (p) => (p.stones && p.stones !== 'none' ? [0.42, 0.85, 0.85] : [0.62, 0.5, 1]);
 
 export class Viewer {
   constructor(container) {
@@ -129,7 +149,7 @@ export class Viewer {
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.0;
+    r.toneMappingExposure = 0.82;
     container.prepend(r.domElement);
 
     this.scene = new THREE.Scene();
@@ -148,7 +168,7 @@ export class Viewer {
     this.scene.add(this.shadow);
 
     this.finger = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 48, 1),
-      new THREE.MeshStandardMaterial({ color: 0x1b1d26, roughness: 1, metalness: 0, envMapIntensity: 0.3 }));
+      new THREE.MeshStandardMaterial({ color: 0x2c0f1a, roughness: 1, metalness: 0, envMapIntensity: 0.3 }));
     this.finger.rotation.x = Math.PI / 2;
     this.finger.visible = false;
     this.scene.add(this.finger);
@@ -274,25 +294,25 @@ export class Viewer {
     this._clear();
     if (!list.length) { this.finger.visible = false; this.shadow.visible = false; this.wake(); return { length: 0 }; }
     this.shadow.visible = true;
-    let z = 0, x = 0, prev = null, first = 0, last = 0;
+    let x = 0, first = Infinity, last = -Infinity;
+    const placed = [];
     list.forEach((params, i) => {
-      const { mesh, built, p } = ringObject(params, list.length > 1 ? 'light' : 'preview');
-      let ext = ringExtents(p);
-      if (params._flip) {
-        mesh.rotation.y = Math.PI;
-        ext = { lo: ext.hi.map((v) => -v), hi: ext.lo.map((v) => -v), min: -ext.max, max: -ext.min };
-      }
+      const { mesh, built, p } = ringObject(params, list.length > 2 ? 'light' : 'preview');
+      const rot = (params._rot || 0) * Math.PI / 180;
+      mesh.rotation.set(0, params._flip ? Math.PI : 0, -rot, 'ZYX'); // erst wenden, dann am Finger drehen
       const r = built.stats.outerDiameter / 2;
       if (mode === 'row') {
         x += i ? r + 3 : 0;
         mesh.position.set(x, r - 12, 0);
         x += r;
       } else {
-        if (prev) z += nestOffset(prev, ext) + 0.05;
+        const ext = turnExtents(ringExtents(p), !!params._flip, rot);
+        let z = 0;
+        placed.forEach((q, k) => { const o = q.z + nestOffset(q.ext, ext) + 0.05; if (!k || o > z) z = o; });
         mesh.position.z = z;
-        prev = ext;
-        if (i === 0) first = z + ext.min;
-        last = z + ext.max;
+        placed.push({ ext, z });
+        const e = extentRange(ext);
+        first = Math.min(first, z + e.lo); last = Math.max(last, z + e.hi);
       }
       this.group.add(mesh); this.meshes.push(mesh);
     });
@@ -302,40 +322,48 @@ export class Viewer {
     this.finger.visible = finger && mode === 'stack';
     if (this.finger.visible) {
       const minIn = Math.min(...list.map((q) => normalize(q).size / (2 * Math.PI)));
-      this.finger.scale.set(minIn * 0.985, last - first + 14, minIn * 0.985);
+      this.finger.scale.set(minIn * 0.985, last - first + 7, minIn * 0.985);
       this.finger.position.set(0, 0, 0);
     }
     this._frameScene(true);
-    return { length: last - first };
+    return { length: mode === 'row' ? 0 : last - first };
   }
 
   // Vorschaubild mit fester Perspektive (für Galerie und Stilbuch).
-  snapshot(params, size = 320) {
-    const { mesh, built } = ringObject({ ...params, opacity: 1 }, 'preview');
+  snapshot(params, size = 320, { dir = viewFor(params), quality = 'preview', zoom = 1, shadow = true } = {}) {
+    const { mesh, built } = ringObject({ ...params, opacity: 1 }, quality);
     const scene = new THREE.Scene();
     scene.environment = this.env;
     scene.add(mesh);
     const box = new THREE.Box3().setFromObject(mesh);
     const R = Math.max(box.getBoundingSphere(new THREE.Sphere()).radius * 0.86, built.stats.outerDiameter / 2 * 1.12);
     const sh = this.shadow.clone();
-    sh.visible = true;
+    sh.visible = shadow;
     sh.position.set(0, box.min.y - 1, 0);
     sh.scale.set(R * 3, R * 2.2, 1);
     scene.add(sh);
     const cam = new THREE.PerspectiveCamera(26, 1, 1, 1000);
     const mid = (box.max.y + box.min.y) / 2;
-    cam.position.copy(new THREE.Vector3(0.62, 0.5, 1).normalize().multiplyScalar(R / Math.sin(13 * Math.PI / 180) * 1.02)).add(new THREE.Vector3(0, mid, 0));
+    cam.position.copy(new THREE.Vector3(...dir).normalize().multiplyScalar(R / Math.sin(13 * Math.PI / 180) * 1.02 / zoom)).add(new THREE.Vector3(0, mid, 0));
     cam.lookAt(0, mid - R * 0.04, 0);
-    const rt = new THREE.WebGLRenderTarget(size, size, { samples: 4, colorSpace: THREE.SRGBColorSpace });
     const r = this.renderer;
-    r.setRenderTarget(rt);
+    // Erst linear mit hoher Dynamik zeichnen, dann wie auf der Bühne abtönen
+    const hdr = new THREE.WebGLRenderTarget(size, size, { samples: 4, type: THREE.HalfFloatType });
+    const rt = new THREE.WebGLRenderTarget(size, size);
+    r.setRenderTarget(hdr);
     r.setClearColor(0x000000, 0);
     r.clear();
     r.render(scene, cam);
+    this._tone ||= toneQuad();
+    this._tone.material.uniforms.map.value = hdr.texture;
+    this._tone.material.uniforms.exposure.value = r.toneMappingExposure;
+    r.setRenderTarget(rt);
+    r.clear();
+    r.render(this._tone, cam);
     const buf = new Uint8Array(size * size * 4);
     r.readRenderTargetPixels(rt, 0, 0, size, size, buf);
     r.setRenderTarget(null);
-    rt.dispose(); this._dispose(mesh);
+    rt.dispose(); hdr.dispose(); this._dispose(mesh);
     const cv = document.createElement('canvas');
     cv.width = cv.height = size;
     const ctx = cv.getContext('2d');

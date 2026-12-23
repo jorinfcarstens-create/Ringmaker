@@ -14,7 +14,9 @@
 //   profile  Querschnitt · pattern Struktur · Gravur · Zweitmetall
 
 import { normFeat, occurrences, applyMods, buildExtras, isMod } from './motifs.js';
-import { slabSetup, slabRadius, platePattern, BEVELS, PLATE_PATTERNS } from './slab.js';
+import { TRIMS, trimSetup, buildTrim, flangeHeight } from './trim.js';
+import { PIERCES, pierceSetup } from './pierce.js';
+import { slabSetup, slabRadius, slabWidth, platePattern, BEVELS, PLATE_PATTERNS } from './slab.js';
 
 const TAU = Math.PI * 2;
 
@@ -84,7 +86,9 @@ export const DEFAULTS = {
   stoneW: 4,             // Breite (mm)
   stoneCut: 'point',     // point = facettiert mit Spitze | flat = facettiert, flache Rückseite | cab = Cabochon
   stoneColor: 'crystal',
-  stoneTurn: false,      // lange Achse quer zum Finger
+  stoneTurn: false,      // alt: lange Achse quer zum Finger (= stoneAngle 90)
+  stoneAngle: null,      // Drehung des Steins in Grad, 0 = lange Achse längs zum Finger
+  cupHigh: false,        // Fassung auf einem Fuß über der Schiene, damit Nachbarringe darunter passen
   stoneCount: 5,         // Reihe
   stoneGap: 0.6,         // Abstand zwischen Steinen
   setting: 'bezel',      // flush = eingelassen | bezel = Zarge (gerader Becher) | cone = Kelch (verjüngter Becher)
@@ -94,6 +98,17 @@ export const DEFAULTS = {
   clearance: 0.1,        // Spiel zwischen Stein und Sitz
 
   feats: [],             // Motive (max. 2), siehe motifs.js
+
+  slabSides: 'straight', // straight = Wände gerade hoch ab der breitesten Stelle | block = aufgesetzter Quader
+  slabFlare: 1,          // straight: Plattenbreite im Verhältnis zur Ringbreite (1 = senkrecht)
+  trim: 'none',          // Randbordüre, siehe trim.js
+  trimWire: 1,           // Stärke der Bordüre in mm
+  pierce: 'none',        // Durchbruch, siehe pierce.js
+  pierceSpan: 200,       // durchbrochener Bereich in Grad, oben zentriert (ab 350 = rundum)
+  pierceRim: 1.1,        // stehen bleibender Rand in mm
+  pierceWire: 0.9,       // Stegbreite in mm
+  pierceScale: 1,
+  patina: 0,             // Schwärzung der Vertiefungen 0..1
 
   // Tafelkopf (form 'slab'); Maße der Platte: faceAcross (quer) und faceAlong (längs)
   slabH: 1.8,            // Höhe der Platte über der Schiene
@@ -132,10 +147,17 @@ export function normalize(p) {
   num('inlayWidth', 0.1, 0.9);
   num('stoneL', 1, 30); num('stoneW', 1, 30); num('stoneCount', 2, 15); num('stoneGap', 0, 6);
   num('collar', 0, 5); num('wall', 0.4, 2); num('taper', 0, 0.6); num('clearance', 0, 0.4);
+  if (o.stoneAngle == null) o.stoneAngle = o.stoneTurn ? 90 : 0;
+  num('stoneAngle', -180, 360); o.stoneAngle = ((Math.round(o.stoneAngle) % 360) + 360) % 360;
+  o.stoneTurn = false;
   o.stoneCount = Math.round(o.stoneCount);
-  num('slabH', 0.4, 6); num('slabR', 0, 6); num('shoulder', 0, 14); num('bevelSize', 0.1, 3);
+  if (o.slabSides !== 'block') o.slabSides = 'straight';
+  num('slabFlare', 0.7, 1.2); num('slabH', 0.4, 6); num('slabR', 0, 6); num('shoulder', 0, 14); num('bevelSize', 0.1, 3);
   num('plateDepth', 0.05, 0.6); num('plateScale', 0.5, 2.5); num('plateCount', 1, 4);
   o.plateCount = Math.round(o.plateCount);
+  num('trimWire', 0.5, 2); num('pierceSpan', 60, 360); num('pierceRim', 0.6, 3); num('pierceWire', 0.6, 2); num('pierceScale', 0.5, 2); num('patina', 0, 1);
+  if (!TRIMS[o.trim]) o.trim = 'none';
+  if (!PIERCES[o.pierce]) o.pierce = 'none';
   if (!BEVELS[o.bevel]) o.bevel = 'chamfer';
   if (!PLATE_PATTERNS[o.platePat]) o.platePat = 'none';
   if (o.stoneW > o.stoneL) [o.stoneL, o.stoneW] = [o.stoneW, o.stoneL];
@@ -293,7 +315,7 @@ const tri = (x) => { const f = x - Math.floor(x); return f < 0.5 ? 2 * f : 2 - 2
 // ---------------------------------------------------------------- Steine
 // Umrissmaß eines Steins: 1 auf der Rundiste, <1 innen, >1 außen.
 // l = Koordinate entlang der langen Achse, w = quer dazu; hl/hw = halbe Maße.
-const PEAR = (t) => Math.pow(Math.max(0, 1 - t), 0.6) * Math.pow(Math.max(0, 1 + t), 0.5);
+const PEAR = (t) => Math.pow(Math.max(0, 1 - t), 0.8) * Math.pow(Math.max(0, 1 + t), 0.5) / 1.0357;
 export function stoneRho(shape, l, w, hl, hw) {
   const a = Math.abs(l) / hl, b = Math.abs(w) / hw;
   switch (shape) {
@@ -313,21 +335,21 @@ export function stoneRho(shape, l, w, hl, hw) {
     default: return Math.sqrt(a * a + b * b);
   }
 }
-const BOXY = { octagon: 3.2, square: 6, baguette: 8, cushion: 3.4 };
-
 // Sitztiefe unter der Oberkante der Fassung
-function seatDepth(cut, wmin) {
-  if (cut === 'point') return 0.15 + 0.43 * wmin;     // Kegel für die Steinspitze
+const LIP = 0.3; // so weit liegt die Rundiste unter dem Rand einer Zarge
+function seatDepth(cut, wmin, lip) {
+  if (cut === 'point') return lip + 0.43 * wmin;      // Kegel für die Steinspitze
   if (cut === 'flat') return Math.max(0.4, 0.14 * wmin);
   return Math.max(0.5, 0.1 * wmin);                     // Cabochon
 }
 
-// Umriss der Rundiste; u = quer zum Finger, v = längs
-export function stoneOutline(shape, hu, hv, turn, n) {
+// Umriss der Rundiste; u = quer zum Finger, v = längs, ang = Drehung der langen Achse
+export function stoneOutline(shape, hl, hw, ang, n) {
+  const ca = Math.cos(ang), sa = Math.sin(ang);
   const pts = [];
   for (let i = 0; i < n; i++) {
     const th = (i / n) * TAU, cu = Math.cos(th), cv = Math.sin(th);
-    const k = turn ? stoneRho(shape, cu, cv, hu, hv) : stoneRho(shape, cv, cu, hv, hu);
+    const k = stoneRho(shape, cv * ca + cu * sa, cu * ca - cv * sa, hl, hw);
     pts.push([cu / k, cv / k]);
   }
   return pts;
@@ -350,9 +372,11 @@ function placeSites(p, d) {
   d.sites = [];
   if (p.stones === 'none' || d.spiral || d.twist) return;
   const hl = p.stoneL / 2, hw = p.stoneW / 2;
-  const hu0 = p.stoneTurn ? hl : hw, hv0 = p.stoneTurn ? hw : hl; // u = quer zum Finger (Umlauf), v = längs
+  const ang = p.stoneAngle * Math.PI / 180;
+  let hu0 = 0, hv0 = 0; // Ausdehnung quer zum Finger (Umlauf) und längs
+  for (const q of stoneOutline(p.stoneShape, hl, hw, ang, 72)) { hu0 = Math.max(hu0, Math.abs(q[0])); hv0 = Math.max(hv0, Math.abs(q[1])); }
   const Rref = d.Rin + d.tb;
-  const cup = p.setting !== 'flush';
+  const cup = p.setting !== 'flush', high = cup && p.cupHigh && !d.head;
   const list = [];
   const pitch = (k1, k2) => (hu0 * k1 + hu0 * k2 + 2 * p.clearance + (cup ? 2 * p.wall + p.stoneGap : Math.max(p.stoneGap, 0.3))) / Rref;
   if (p.stones === 'solo') list.push([0, 1]);
@@ -369,14 +393,15 @@ function placeSites(p, d) {
     let nat = d.Rin + o;
     if (d.table && Math.cos(a) > 0) nat = Math.min(nat, d.H / Math.cos(a));
     if (d.slab && Math.abs(a) <= d.slab.aw) nat = Math.max(slabRadius(d.slab, a, 0, _so), d.slab.Rs);
-    const hu = hu0 * k, hv = hv0 * k, wmin = Math.min(hu, hv) * 2;
-    const depth = seatDepth(p.stoneCut, wmin);
+    const lip = cup ? LIP : 0.15, wmin = hw * k * 2;
+    const depth = seatDepth(p.stoneCut, wmin, lip);
     const floorN = d.Rin + 0.7;
     // Becher: Oberkante so hoch, dass der Sitz Boden behält. Eingelassen: Oberkante = Ringoberfläche.
-    const Hc = cup ? Math.max(nat + p.collar, floorN + depth + 0.2) : nat;
+    const Ru = d.Rin + c.t + 0.1; // Unterseite einer hochgesetzten Fassung
+    const Hc = cup ? Math.max(nat + p.collar, high ? Ru + 0.45 + depth : floorN + depth + 0.2) : nat;
     d.sites.push({
-      a, sin: Math.sin(a), cos: Math.cos(a), zs: c.x0, hu, hv, rm: Math.min(hu, hv), Hc, depth, floorN, cup,
-      rise: Hc - nat, thin: !cup && nat - depth < floorN, reach: Math.max(hu, hv) + p.clearance + 0.6,
+      a, sin: Math.sin(a), cos: Math.cos(a), ca: Math.cos(ang), sa: Math.sin(ang), zs: c.x0, ang, hl: hl * k, hw: hw * k, eu: hu0 * k, ev: hv0 * k, w: c.w, rm: hw * k, lip, Hc, depth, floorN, cup, high, Ru,
+      rise: Hc - nat, thin: !cup && nat - depth < floorN, reach: Math.max(hu0, hv0) * k + p.clearance + p.wall + 0.6,
     });
   }
 }
@@ -385,29 +410,37 @@ function placeSites(p, d) {
 // durchdringt. Unterseite folgt der Fingerrundung, oben liegt der Sitz.
 function buildCup(st, p, d) {
   const n = p.stoneShape === 'round' ? 48 : 72;
-  const inner = offsetPoly(stoneOutline(p.stoneShape, st.hu, st.hv, p.stoneTurn, n), p.clearance);
-  const ch = Math.min(0.15, p.wall * 0.3);
-  const outer = offsetPoly(inner, p.wall), outerTop = offsetPoly(inner, p.wall - ch);
+  const inner = offsetPoly(stoneOutline(p.stoneShape, st.hl, st.hw, st.ang, n), p.clearance);
+  const outer = offsetPoly(inner, p.wall);
+  const lipH = Math.min(st.lip, p.wall * 0.6);
   const Rb = d.Rin + Math.min(d.tb * 0.5, 0.9);
   const sb = p.setting === 'cone' ? 1 - p.taper : 1;
-  const yB = (u) => Math.sqrt(Math.max(Rb * Rb * 0.04, Rb * Rb - u * u));
+  const yAt = (R, u) => Math.sqrt(Math.max(R * R * 0.04, R * R - u * u));
   const V = [], T = [];
-  const ring = (pts, scale, y) => { const s0 = V.length / 3; for (const q of pts) { const u = q[0] * scale; V.push(u, y == null ? yB(u) : y, q[1] * scale); } return s0; };
+  const ring = (pts, scale, y, R = Rb) => { const s0 = V.length / 3; for (const q of pts) { const u = q[0] * scale; V.push(u, y == null ? yAt(R, u) : y, q[1] * scale); } return s0; };
   const point = (y) => { V.push(0, y, 0); return V.length / 3 - 1; };
   const band = (r0, r1) => { for (let i = 0; i < n; i++) { const j = (i + 1) % n; T.push(r0 + i, r0 + j, r1 + i, r0 + j, r1 + j, r1 + i); } };
   const fan = (c, r, flip) => { for (let i = 0; i < n; i++) { const j = (i + 1) % n; if (flip) T.push(c, r + j, r + i); else T.push(c, r + i, r + j); } };
-  // Boden (der Fingerrundung folgend)
-  const c0 = point(Rb), b1 = ring(outer, sb / 3), b2 = ring(outer, sb * 2 / 3), b3 = ring(outer, sb);
+  // Boden (der Fingerrundung folgend); hochgesetzt: schmaler Fuß, darüber die ausladende Unterseite
+  const foot = st.high ? Math.min(sb, 0.88 * st.w / (st.ev + p.clearance + p.wall)) : sb;
+  const c0 = point(Rb), b1 = ring(outer, foot / 3), b2 = ring(outer, foot * 2 / 3), b3 = ring(outer, foot);
   fan(c0, b1, true); band(b1, b2); band(b2, b3);
-  // Wand, Fase, Oberkante
-  const w0 = ring(outer, sb), w1 = ring(outer, 1, st.Hc - ch), w2 = ring(outerTop, 1, st.Hc);
-  band(w0, w1); band(w1, w2);
-  const t0 = ring(outerTop, 1, st.Hc), t1 = ring(inner, 1, st.Hc);
-  band(t0, t1);
+  if (st.high) {
+    band(ring(outer, foot), ring(outer, foot, null, st.Ru));
+    const u0 = ring(outer, foot, null, st.Ru), u1 = ring(outer, (foot + sb) / 2, null, st.Ru), u2 = ring(outer, sb, null, st.Ru);
+    band(u0, u1); band(u1, u2);
+  }
+  // Wand und rund umgelegter Rand
+  band(ring(outer, sb, null, st.high ? st.Ru : Rb), ring(outer, 1, st.Hc - lipH));
+  let r0 = ring(outer, 1, st.Hc - lipH);
+  for (let k = 1; k <= 7; k++) {
+    const f = Math.PI * k / 7, r1 = ring(offsetPoly(inner, p.wall * (0.5 + 0.5 * Math.cos(f))), 1, st.Hc - lipH + lipH * Math.sin(f));
+    band(r0, r1); r0 = r1;
+  }
   // Sitz
-  const s0 = ring(inner, 1, st.Hc);
+  const s0 = ring(inner, 1, st.Hc - lipH);
   if (p.stoneCut === 'point') {
-    const s1 = ring(inner, 1, st.Hc - 0.15), apex = point(st.Hc - st.depth);
+    const s1 = ring(inner, 1, st.Hc - st.lip - 0.01), apex = point(st.Hc - st.depth);
     band(s0, s1); fan(apex, s1, false);
   } else {
     const s1 = ring(inner, 1, st.Hc - st.depth), f0 = ring(inner, 1, st.Hc - st.depth), ce = point(st.Hc - st.depth);
@@ -481,7 +514,29 @@ function derive(p) {
   d.mods = d.fo.filter((o) => isMod(o.f));
   d.sites = [];
   placeSites(p, d);
+  if (borderOk(p)) {
+    const c = newCol(), halfW = (a) => colAt(p, d, ttOf(d, a), c).w;
+    if (p.trim !== 'none') {
+      let m = Infinity;
+      for (let k = 0; k < 72; k++) m = Math.min(m, halfW(-Math.PI + k * TAU / 72));
+      d.trim = trimSetup(p, m);
+    }
+    if (p.pierce !== 'none') {
+      const q = d.trim ? { ...p, pierceRim: Math.max(p.pierceRim, d.trim.total + 0.2) } : p;
+      d.pierce = pierceSetup(q, { Rm: Rin + tb, halfW, sites: d.sites });
+    }
+  }
   return d;
+}
+
+// Bordüre und Durchbruch brauchen ein durchgehendes Band ohne Kopf
+export const borderOk = (p) => (p.form === 'band' || p.form === 'taper') && p.closure !== 'spiral' && !p.twist && p.outline === 'round' && p.contour === 'none';
+
+// Laufwert 0..1 einer Spalte zum Winkel a
+function ttOf(d, a) {
+  if (!d.open) return (a - TAU * Math.floor((a + Math.PI) / TAU) + Math.PI) / TAU;
+  let da = a - d.th0; da -= TAU * Math.floor(da / TAU);
+  return da <= d.span ? da / d.span : (da - d.span < TAU - da ? 1 : 0);
 }
 
 // Größen einer „Spalte“ (Querschnitt an einer Stelle des Umlaufs)
@@ -496,8 +551,9 @@ function colAt(p, d, tt, c) {
     t = d.tb + (p.taperThickness - d.tb) * k;
   } else if (d.slab) {
     const S = d.slab;
-    if (aa <= S.aw) { beta = 1; w = S.Ze; }
-    else if (aa < S.aw + S.da) { const sT = (aa - S.aw) / S.da; beta = 1 - sT; w = S.Ze + (d.wb - S.Ze) * sT; }
+    w = slabWidth(S, aa);
+    if (aa <= S.aw) beta = 1;
+    else if (aa < S.aw + S.da) beta = S.straight ? 1 - sm((aa - S.aw) / S.da) : 1 - (aa - S.aw) / S.da;
   } else if (d.head) {
     if (aa < SHOULDER) beta = Math.pow(1 - Math.pow(aa / SHOULDER, d.e1), BETA_E);
     w = d.wb + (d.Wtop - d.wb) * Math.pow(beta, 0.85);
@@ -546,24 +602,63 @@ const newCol = () => ({ theta: 0, a: 0, w: 0, wL: 0, wR: 0, t: 0, beta: 0, x0: 0
 const _st = { w: 0, t: 0, x0: 0, fr: 0, phi: 0, lift: 0 };
 const _so = { r: 0, X: 0, d: 0, top: false };
 
-// Axiale Ausdehnung je Winkel – für passgenaues Stapeln.
-export const EXTENT_STEPS = 72;
+// Axiale Ausdehnung je Winkel – für passgenaues Stapeln. Band und Fassungen getrennt,
+// weil eine hochgesetzte Fassung über dem Nachbarring liegen darf.
+export const EXTENT_STEPS = 180;
+const newExtent = () => ({ lo: new Float32Array(EXTENT_STEPS).fill(Infinity), hi: new Float32Array(EXTENT_STEPS).fill(-Infinity) });
+const angleBin = (a) => ((Math.floor((a / TAU + 0.5) * EXTENT_STEPS) % EXTENT_STEPS) + EXTENT_STEPS) % EXTENT_STEPS;
+function growExtent(e, k, l, h) { if (l < e.lo[k]) e.lo[k] = l; if (h > e.hi[k]) e.hi[k] = h; }
 export function ringExtents(p0) {
   const p = normalize(p0), d = derive(p);
-  const lo = new Float32Array(EXTENT_STEPS).fill(Infinity), hi = new Float32Array(EXTENT_STEPS).fill(-Infinity);
+  const band = newExtent(), cup = newExtent();
   const n = Math.ceil(EXTENT_STEPS * 3 * (d.spiral ? p.turns : 1)), c = newCol();
   const grow = d.twist ? Math.hypot(d.wb, d.tb / 2) - d.wb : 0;
-  let min = Infinity, max = -Infinity;
+  let top = 0, cupBottom = Infinity;
   for (let k = 0; k <= n; k++) {
     colAt(p, d, Math.min(k / n, 0.99999), c);
-    const b = Math.min(EXTENT_STEPS - 1, Math.floor((c.a + Math.PI) / TAU * EXTENT_STEPS));
-    const l = c.x0 - c.wL * Math.max(c.e, 0.2) - grow, h = c.x0 + c.wR * Math.max(c.e, 0.2) + grow;
-    if (l < lo[b]) lo[b] = l;
-    if (h > hi[b]) hi[b] = h;
-    if (l < min) min = l;
-    if (h > max) max = h;
+    growExtent(band, angleBin(c.a), c.x0 - c.wL * Math.max(c.e, 0.2) - grow, c.x0 + c.wR * Math.max(c.e, 0.2) + grow);
+    top = Math.max(top, d.Rin + c.t);
   }
-  return { lo, hi, min, max };
+  for (const st of d.sites) if (st.cup) {
+    cupBottom = Math.min(cupBottom, st.high ? st.Ru : 0);
+    const pts = offsetPoly(stoneOutline(p.stoneShape, st.hl, st.hw, st.ang, 72), p.clearance + p.wall);
+    pts.forEach((q, i) => { // Umriss in Winkelschritte einsortieren
+      const r = pts[(i + 1) % pts.length];
+      for (let k = 0; k < 6; k++) {
+        const u = q[0] + (r[0] - q[0]) * k / 6, v = q[1] + (r[1] - q[1]) * k / 6;
+        const kb = angleBin(st.a + Math.atan2(u, st.Hc));
+        growExtent(cup, kb, st.zs + v, st.zs + v);
+      }
+    });
+  }
+  return { band, cup, top, cupBottom };
+}
+// Gewendeter bzw. am Finger gedrehter Ring
+export function turnExtents(e, flip, rot) {
+  const map = (src) => {
+    const out = newExtent();
+    for (let k = 0; k < EXTENT_STEPS; k++) {
+      if (src.hi[k] < -1e9) continue;
+      const a = ((k + 0.5) / EXTENT_STEPS - 0.5) * TAU, l = src.lo[k], h = src.hi[k];
+      growExtent(out, angleBin((flip ? -a : a) + rot), flip ? -h : l, flip ? -l : h);
+    }
+    return out;
+  };
+  return { ...e, band: map(e.band), cup: map(e.cup) };
+}
+export function extentRange(e) {
+  let lo = Infinity, hi = -Infinity;
+  for (const x of [e.band, e.cup]) for (let k = 0; k < EXTENT_STEPS; k++) { if (x.lo[k] < lo) lo = x.lo[k]; if (x.hi[k] > hi) hi = x.hi[k]; }
+  return { lo, hi };
+}
+// Abstand, den Ring B hinter Ring A braucht, damit beide sich berühren, aber nicht durchdringen
+export function nestOffset(a, b) {
+  let m = -Infinity;
+  const against = (x, y) => { for (let k = 0; k < EXTENT_STEPS; k++) if (x.hi[k] > -1e9 && y.lo[k] < 1e9) m = Math.max(m, x.hi[k] - y.lo[k]); };
+  against(a.band, b.band); against(a.cup, b.cup);
+  if (a.cupBottom < b.top) against(a.cup, b.band);
+  if (b.cupBottom < a.top) against(a.band, b.cup);
+  return m > -1e9 ? m : 0;
 }
 
 // ------------------------------------------------------------ Oberflächen
@@ -628,7 +723,7 @@ function motif(m, u, v) { // u in Kachelbreiten (endlos), v in 0..1 über die Ba
 
 const FINE = ['meander', 'fret', 'steps', 'milgrain', 'hammered', 'rope', 'knurl', 'dots', 'pyramids', 'bark', 'scales', 'ribs', 'waves', 'diagonal'];
 export function needsDetail(p) {
-  return FINE.includes(p.pattern) || p.twist > 0 || p.contour !== 'none' || p.stones !== 'none' || p.feats.some(isMod) || p.form === 'slab' ||
+  return FINE.includes(p.pattern) || p.twist > 0 || p.contour !== 'none' || (p.pierce !== 'none' && borderOk(p)) || p.stones !== 'none' || p.feats.some(isMod) || p.form === 'slab' ||
     !!(p.textOuter || p.textInner || (p.textTable && (p.form === 'signet' || p.form === 'slab')));
 }
 
@@ -671,16 +766,11 @@ const clampF = (x, a, b) => Math.min(b, Math.max(a, x));
 // Außenfläche des Rings für aufgesetzte Körper (Zierrat)
 function makeSurface(p, d) {
   const c = newCol(), po = [0, 0];
-  const ttOf = (a) => {
-    if (!d.open) return (a - TAU * Math.floor((a + Math.PI) / TAU) + Math.PI) / TAU;
-    let da = a - d.th0; da -= TAU * Math.floor(da / TAU);
-    return da <= d.span ? da / d.span : (da - d.span < TAU - da ? 1 : 0);
-  };
-  const at = (a) => colAt(p, d, ttOf(a), c);
+  const at = (a) => colAt(p, d, ttOf(d, a), c);
   return {
     R(a, z) {
       const q0 = at(a), w = Math.max(q0.w, 1e-3), q = clampF((z - q0.x0) / w, -0.92, 0.92);
-      if (d.slab && Math.abs(a) <= d.slab.aw) return Math.max(d.slab.Rs, slabRadius(d.slab, a, clampF(z - q0.x0, -d.slab.Ze, d.slab.Ze), _so)) + q0.lift;
+      if (d.slab && Math.abs(a) <= d.slab.aw) return Math.max(d.slab.Rs, slabRadius(d.slab, a, q * d.slab.Ze, _so)) + q0.lift;
       profileAt(p.profile, q * w, w, q0.t, p.crown, p.edge, po);
       let o = po[0];
       if (d.slab) o = q0.t + (o - q0.t) * (1 - q0.beta);
@@ -707,7 +797,8 @@ export function buildRing(p0, opts = {}) {
   let nU = exportQ ? (detail ? 1040 : 520) : light ? (detail ? 400 : 220) : (detail ? 600 : 340);
   if (d.spiral) nU = Math.round(nU * Math.min(3, Math.max(1, p.turns * 0.8)));
   const nO = exportQ ? (detail ? 132 : 64) : light ? (detail ? 56 : 32) : (detail ? 84 : 48);
-  const nI = hasInnerText || d.twist ? nO : (exportQ ? 32 : 22);
+  const pierce = d.pierce, trimW = d.trim ? d.trim.total : 0;
+  const nI = hasInnerText || d.twist || pierce ? nO : (exportQ ? 32 : 22);
   const nS = 3;
   const nV = nO + nI + 2 * nS;
   const open = d.open;
@@ -716,10 +807,12 @@ export function buildRing(p0, opts = {}) {
   const { Rin, wb, tb } = d;
   const Cout = TAU * (Rin + tb);
   const tts = columnParams(p, d, nU, hasTableText);
-  const sites = d.sites, stoneShape = p.stoneShape, turn = p.stoneTurn, clr = p.clearance, pointCut = p.stoneCut === 'point';
+  const sites = d.sites, stoneShape = p.stoneShape, clr = p.clearance, pointCut = p.stoneCut === 'point';
 
   const pos = new Float32Array(nVert * 3);
   const zone = new Uint8Array(nVert); // 1 = Zweitmetall
+  const shade = new Float32Array(nVert); // 0..1, wie tief die Stelle liegt (Schatten und Patina)
+  const metal = pierce ? new Float32Array(nU * nO).fill(1) : null; // > 0 Metall, < 0 Durchbruch
   const pat = p.pattern;
   const pd = Math.min(p.patternDepth, tb * 0.45);
   const sc = p.patternScale;
@@ -748,6 +841,37 @@ export function buildRing(p0, opts = {}) {
   const po = [0, 0], col = newCol(), colSites = [];
   const slabOn = !!d.slab, S = d.slab, sOut = { r: 0, X: 0, d: 0, top: false };
   let sTop = false, sX = 0, sD = 0;
+
+  const finish = ({ pos, idx, zone, shade, walls = null }) => {
+    const extras = sites.filter((st) => st.cup).map((st) => buildCup(st, p, d));
+    if (d.fo.length) {
+      const sf = makeSurface(p, d);
+      extras.push(...buildExtras(d.fo, { Rin, surfR: sf.R, x0At: sf.x0, sec: sf.sec }, opts.quality));
+    }
+    if (d.trim) {
+      const sf = makeSurface(p, d);
+      extras.push(...buildTrim(d.trim, { sec: sf.sec, Rin, open, th0: d.th0, span: d.span, len: d.len }, opts.quality));
+    }
+    let volume = meshVolume(pos, idx);
+    for (const e of extras) volume += meshVolume(e.positions, e.indices) * 0.6; // grob: ein Teil steckt im Ring
+    return {
+      positions: pos, indices: idx, zone: inlay !== 'none' ? zone : null, shade,
+      walls, // Durchbruch: [Eckpunkt, nx, ny, nz, …] für die Schattierung der Schnittflächen
+      extras, // Fassungen als eigene geschlossene Körper
+      // Steine für die Darstellung (nicht Teil der Druckdatei)
+      stones: sites.map((st) => {
+        const y = pointCut ? st.Hc - st.lip : st.Hc - st.depth;
+        return { pos: [st.sin * y, st.cos * y, st.zs], a: st.a, ang: st.ang, hl: st.hl, hw: st.hw, rise: st.rise, thin: st.thin };
+      }),
+      stats: {
+        innerDiameter: 2 * Rin,
+        outerDiameter: 2 * Math.sqrt(maxR),
+        axialWidth: zHi - zLo,
+        minWall,
+        volume, // mm³
+      },
+    };
+  };
 
   // Verteilung der Profilpunkte (an den Kanten dichter)
   const qs = new Float32Array(nO), qi = new Float32Array(nI);
@@ -800,9 +924,14 @@ export function buildRing(p0, opts = {}) {
     const heights = (q, outer = true) => {
       profileAt(p.profile, q * w, w, t, p.crown, p.edge, po);
       let o = po[0], i = po[1];
+      if (trimW) { // Mittelfeld zwischen den Bordüren wölbt sich, die Ränder sind flache Auflagen
+        const wi = w - trimW, ax = Math.abs(q) * w, fl = flangeHeight(t);
+        if (ax < wi) { profileAt(p.profile, q * w, wi, t, p.crown, p.edge, po); o = Math.max(fl, po[0]); }
+        else o = fl - cornerDrop(ax, w, Math.min(0.25, fl * 0.4));
+      }
       if (slabOn) {
         if (inBlock) {
-          if (outer) { slabRadius(S, a, q * w, sOut); o = Math.max(sOut.r - Rin, t); sTop = sOut.top; sX = sOut.X; sD = sOut.d; }
+          if (outer) { slabRadius(S, a, q * S.Ze, sOut); o = Math.max(sOut.r - Rin, t); sTop = sOut.top; sX = sOut.X; sD = sOut.d; }
         } else if (beta > 0) { o = t + (o - t) * (1 - beta); sTop = false; }
       } else if (beta > 0) {
         o = (1 - beta) * o + beta * (d.hs + (d.Tpeak - d.hs) * dome(q, d.m));
@@ -831,13 +960,15 @@ export function buildRing(p0, opts = {}) {
       }
       if (kind === 0) for (let si = 0; si < colSites.length; si++) { // Vertiefung für den Stein
         const st = colSites[si];
+        if (st.high) continue;
         const u = X * st.cos - Y * st.sin, v = x0 + x - st.zs;
         if (Math.abs(u) > st.reach || Math.abs(v) > st.reach) continue;
-        const rho = turn ? stoneRho(stoneShape, u, v, st.hu, st.hv) : stoneRho(stoneShape, v, u, st.hv, st.hu);
+        const rho = stoneRho(stoneShape, v * st.ca + u * st.sa, u * st.ca - v * st.sa, st.hl, st.hw);
         const mg = st.cup ? 0.18 : 0; // unter einem Becher etwas größer, damit nichts durchscheint
         const ex = (rho - 1) * st.rm;
+        if (st.cup) shade[k] = Math.max(shade[k], 0.8 * (1 - (ex - clr - p.wall) / 0.7));
         if (ex > clr + mg) continue;
-        const dep = (pointCut ? 0.15 + (st.depth - 0.15) * Math.max(0, 1 - rho) : st.depth) + mg;
+        const dep = (pointCut ? st.lip + (st.depth - st.lip) * Math.max(0, 1 - rho) : st.depth) + mg;
         const n0 = X * st.sin + Y * st.cos;
         const n1 = Math.max(st.floorN, st.Hc - dep * sm((clr + mg - ex) / 0.14));
         if (n1 < n0) {
@@ -866,7 +997,7 @@ export function buildRing(p0, opts = {}) {
     for (let j = 0; j < nO; j++) {
       const q = qs[j], x = q * w;
       heights(q, true);
-      let o = po[0];
+      let o = po[0], dark = 0;
       const i = po[1];
       if (fade > 0) {
         let dsp = 0;
@@ -940,6 +1071,7 @@ export function buildRing(p0, opts = {}) {
           }
         }
         dsp *= zw;
+        if (trimW && Math.abs(x) > w - trimW - 0.15) { dsp = 0; dark = 0.9; } else if (dsp < 0) dark = Math.min(1, -dsp / Math.max(pd, 0.08) * 0.8);
         if (maps.outer && p.textOuter) dsp += td * sampleMap(maps.outer, ua, 0.5 - q * 0.5);
         o += dsp * fade;
       }
@@ -949,10 +1081,24 @@ export function buildRing(p0, opts = {}) {
           let dd = 0;
           if (p.platePat !== 'none') dd -= platePattern(S, p, sX, x, sD);
           if (hasTableText) dd -= tdIn * sampleMap(maps.table, 0.5 + sX / tabW, 0.5 + x / tabH);
-          o += dd * wgt;
+          o += dd * wgt; dark = Math.min(1, -dd / Math.max(p.plateDepth, tdIn, 0.05) * 0.8);
         }
       }
-      if (fr > 0) o -= fr * (o - i); // Quer-Riffeln als Rillen
+      if (fr > 0) { o -= fr * (o - i); dark = Math.max(dark, Math.min(1, fr * 1.6)); } // Quer-Riffeln als Rillen
+      if (pierce) {
+        let cup = 9;
+        for (const st of colSites) if (st.cup) {
+          let da = a - st.a; da -= TAU * Math.round(da / TAU);
+          const u = Math.sin(da) * (Rin + t), v = x0 + x - st.zs;
+          cup = Math.min(cup, (stoneRho(stoneShape, v * st.ca + u * st.sa, u * st.ca - v * st.sa, st.hl, st.hw) - 1) * st.rm - clr - p.wall);
+        }
+        let m = pierce.field(a, x, w, cup);
+        if (open) m = Math.max(m, 1.2 + d.endR - Math.min(tts[iu], 1 - tts[iu]) * d.len);
+        if (j === 0 || j === nO - 1) m = 1;
+        metal[iu * nO + j] = Math.abs(m) < 1e-4 ? 1e-4 : m;
+        o -= 0.22 * (1 - sm(Math.max(0, m) / 0.32)); // Stege oben leicht gerundet
+      }
+      shade[iu * nV + j] = dark;
       if (o < i + 0.06) o = i + 0.06;
       if (o - i < minWall && Math.abs(q) < 0.6) minWall = o - i;
       if (j === 0) { oL = o; iL = i; } else if (j === nO - 1) { oR = o; iR = i; }
@@ -969,6 +1115,7 @@ export function buildRing(p0, opts = {}) {
     for (let j = 0; j < nS; j++) put(nO + nS + nI + j, -1, iL + (oL - iL) * (j + 1) / (nS + 1), 1);
   }
 
+  if (metal) return finish(cutOpen({ pos, zone, shade, metal, nU, nO, nS, nI, nV, open }));
   const rows = open ? nU - 1 : nU;
   const idx = new Uint32Array(rows * nV * 6 + (open ? nV * 6 : 0));
   let n = 0;
@@ -996,29 +1143,96 @@ export function buildRing(p0, opts = {}) {
     }
   }
 
-  const extras = sites.filter((st) => st.cup).map((st) => buildCup(st, p, d));
-  if (d.fo.length) {
-    const sf = makeSurface(p, d);
-    extras.push(...buildExtras(d.fo, { Rin, surfR: sf.R, x0At: sf.x0, sec: sf.sec }, opts.quality));
-  }
-  let volume = meshVolume(pos, idx);
-  for (const e of extras) volume += meshVolume(e.positions, e.indices) * 0.6; // grob: ein Teil steckt im Ring
-  return {
-    positions: pos, indices: idx, zone: inlay !== 'none' ? zone : null, nU, nV,
-    extras, // Fassungen als eigene geschlossene Körper
-    // Steine für die Darstellung (nicht Teil der Druckdatei)
-    stones: sites.map((st) => {
-      const y = pointCut ? st.Hc - 0.15 : st.Hc - st.depth;
-      return { pos: [st.sin * y, st.cos * y, st.zs], a: st.a, hu: st.hu, hv: st.hv, rise: st.rise, thin: st.thin };
-    }),
-    stats: {
-      innerDiameter: 2 * Rin,
-      outerDiameter: 2 * Math.sqrt(maxR),
-      axialWidth: zHi - zLo,
-      minWall,
-      volume, // mm³
-    },
+  return finish({ pos, idx, zone, shade });
+}
+
+// Schneidet die Durchbrüche aus dem Netz: Außen- und Innenfläche werden entlang der
+// Nulllinie von metal geteilt und dort mit einer Wand verbunden. Dreiecksweise,
+// deshalb ohne Sonderfälle und immer geschlossen.
+function cutOpen({ pos, zone, shade, metal, nU, nO, nS, nI, nV, open }) {
+  const rows = open ? nU - 1 : nU;
+  // Teile ohne Verbindung zu den Rändern entfernen
+  const seen = new Uint8Array(nU * nO), todo = [];
+  const visit = (i, j) => {
+    if (j < 0 || j >= nO || (open && (i < 0 || i >= nU))) return;
+    const k = ((i + nU) % nU) * nO + j;
+    if (!seen[k] && metal[k] > 0) { seen[k] = 1; todo.push(k); }
   };
+  visit(0, 0); visit(0, nO - 1);
+  while (todo.length) {
+    const k = todo.pop(), i = Math.floor(k / nO), j = k % nO;
+    visit(i, j - 1); visit(i, j + 1); visit(i - 1, j); visit(i + 1, j); visit(i - 1, j + 1); visit(i + 1, j - 1);
+  }
+  for (let k = 0; k < metal.length; k++) if (metal[k] > 0 && !seen[k]) metal[k] = -1e-3;
+
+  const P = Array.from(pos), Z = Array.from(zone), S = Array.from(shade), idx = [], cuts = new Map(), walls = [];
+  // Richtung aus dem Metall ins Loch, damit die Schnittflächen glatt schattiert werden
+  const away = (g) => {
+    const i = Math.floor(g / nO), j = g % nO, n = [0, 0, 0];
+    const step = (g1, g2) => {
+      const u = outer(g1) * 3, v = outer(g2) * 3, e = [pos[v] - pos[u], pos[v + 1] - pos[u + 1], pos[v + 2] - pos[u + 2]];
+      const f = (clampF(metal[g2], -0.6, 0.6) - clampF(metal[g1], -0.6, 0.6)) / (e[0] * e[0] + e[1] * e[1] + e[2] * e[2] || 1);
+      for (let k = 0; k < 3; k++) n[k] -= e[k] * f;
+    };
+    const i0 = open ? Math.max(0, i - 1) : (i + nU - 1) % nU, i1 = open ? Math.min(nU - 1, i + 1) : (i + 1) % nU;
+    step(i0 * nO + j, i1 * nO + j); step(i * nO + Math.max(0, j - 1), i * nO + Math.min(nO - 1, j + 1));
+    return n;
+  };
+  const nGrid = nU * nO;
+  const outer = (g) => Math.floor(g / nO) * nV + g % nO;
+  const inner = (g) => Math.floor(g / nO) * nV + nO + nS + (nO - 1 - g % nO);
+  const cut = (g1, g2) => { // Schnittpunkt einer Netzkante, außen und innen
+    const a = Math.min(g1, g2), b = Math.max(g1, g2), key = a * nGrid + b;
+    let c = cuts.get(key);
+    if (c) return c;
+    const t = Math.min(0.97, Math.max(0.03, metal[a] / (metal[a] - metal[b])));
+    c = [outer, inner].map((at) => {
+      const u = at(a) * 3, v = at(b) * 3;
+      for (let k = 0; k < 3; k++) P.push(pos[u + k] + (pos[v + k] - pos[u + k]) * t);
+      Z.push(zone[u / 3]); S.push(at === inner ? 0.7 : 0.25);
+      return P.length / 3 - 1;
+    });
+    const na = away(a), nb = away(b), n = na.map((v, k) => v + (nb[k] - v) * t), l = Math.hypot(...n) || 1;
+    const o = c[0] * 3, R = Math.hypot(P[o], P[o + 1]) || 1;
+    for (const [k, up] of [[0, 0.55], [1, -0.55]]) {
+      const v = [n[0] / l + up * P[o] / R, n[1] / l + up * P[o + 1] / R, n[2] / l], m = Math.hypot(...v) || 1;
+      walls.push(c[k], v[0] / m, v[1] / m, v[2] / m);
+    }
+    cuts.set(key, c);
+    return c;
+  };
+  const tri = (g) => {
+    const on = g.map((k) => metal[k] > 0), n = on[0] + on[1] + on[2];
+    if (!n) return;
+    if (n === 3) { idx.push(...g.map(outer), inner(g[0]), inner(g[2]), inner(g[1])); return; }
+    const poly = []; let from, to;
+    for (let k = 0; k < 3; k++) {
+      const a = g[k], b = g[(k + 1) % 3], onA = on[k], onB = on[(k + 1) % 3];
+      if (onA) poly.push([outer(a), inner(a)]);
+      if (onA !== onB) { const c = cut(a, b); poly.push(c); if (onA) from = c; else to = c; }
+    }
+    for (let k = 1; k + 1 < poly.length; k++) idx.push(poly[0][0], poly[k][0], poly[k + 1][0], poly[0][1], poly[k + 1][1], poly[k][1]);
+    idx.push(to[0], from[0], from[1], to[0], from[1], to[1]); // Wand
+  };
+  for (let i = 0; i < rows; i++) {
+    const i2 = (i + 1) % nU;
+    for (let j = 0; j < nO - 1; j++) {
+      const A = i * nO + j, B = A + 1, C = i2 * nO + j, D = C + 1;
+      tri([A, B, C]); tri([B, D, C]);
+    }
+    for (let j = 0; j < nV; j++) { // Flanken
+      if (j < nO - 1 || (j >= nO + nS && j < nO + nS + nI - 1)) continue;
+      const j2 = (j + 1) % nV, A = i * nV + j, B = i * nV + j2, C = i2 * nV + j, D = i2 * nV + j2;
+      idx.push(A, B, C, B, D, C);
+    }
+  }
+  if (open) for (const end of [0, 1]) { // Enden: Außen- und Innenreihe direkt verbinden
+    const base = end ? (nU - 1) * nV : 0, c = nU * nV + end, mid = [0, 0, 0];
+    for (let j = 0; j < nV; j++) for (let k = 0; k < 3; k++) mid[k] += pos[(base + j) * 3 + k] / nV;
+    for (let k = 0; k < 3; k++) P[c * 3 + k] = mid[k];
+    for (let j = 0; j < nV; j++) { const j2 = (j + 1) % nV; if (end) idx.push(c, base + j, base + j2); else idx.push(c, base + j2, base + j); }
+  }
+  return { pos: Float32Array.from(P), idx: Uint32Array.from(idx), zone: Uint8Array.from(Z), shade: Float32Array.from(S), walls };
 }
 
 export function meshVolume(pos, idx) {

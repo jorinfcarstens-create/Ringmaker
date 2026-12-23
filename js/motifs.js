@@ -271,7 +271,7 @@ function transport(xa, xb, ta, tb, r) {
 }
 
 // Rohr entlang eines Pfades P mit Radien R; offene Rohre enden in Halbkugeln.
-function tubeMesh(P0, R0, closed, nS, upHint) {
+export function tubeMesh(P0, R0, closed, nS, upHint) {
   const P = [], R = [];
   for (let i = 0; i < P0.length; i++) { // doppelte Punkte entfernen
     if (P.length && len3(sub(P0[i], P[P.length - 1])) < 1e-4) continue;
