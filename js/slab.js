@@ -1,6 +1,6 @@
 // Tafelkopf: schlanker, kantiger Siegelkopf mit flacher Platte.
 //
-// Der Kopf ist ein Quader (Platte oben, senkrechte Wände), der den Ring durchdringt.
+// Der Kopf hat oben eine Platte; seine Wände laufen gerade nach unten in den Ring.
 // Weil der Ring aus Querschnitten um die Achse aufgebaut ist, wird der Kopf als
 // Außenradius r(a, x) beschrieben: der Abstand von der Ringachse bis zur Oberfläche
 // längs des Strahls im Winkel a, an der Stelle x quer zum Band. Alle Flächen
@@ -33,21 +33,36 @@ export const PLATE_PATTERNS = {
   checker: { label: 'Schachbrett' },
 };
 
+// Zwei Seitenformen:
+//   straight  Die Wände setzen tangential an der breitesten Stelle des Rings an und
+//             laufen gerade bis zur Plattenkante (Bügelform). slabFlare = Platte im
+//             Verhältnis zur Ringbreite: 1 = senkrecht, kleiner = läuft nach oben zusammen.
+//   block     Ein Quader mit eigener Breite (faceAcross) sitzt oben auf der Schiene.
 export function slabSetup(p, Rin, tb, wb) {
-  const Rs = Rin + tb;
-  const Xe = Math.min(p.faceAcross / 2, Rs * 0.95);
+  const Rs = Rin + tb, straight = p.slabSides !== 'block';
+  const Xe = straight ? Rs * p.slabFlare : Math.min(p.faceAcross / 2, Rs * 0.95);
   const Ze = Math.max(p.faceAlong / 2, wb);
   const H = Rs + p.slabH;
   const rc = Math.min(p.slabR, Xe * 0.95, Ze * 0.95);
   const c = Math.min(p.bevelSize, Math.min(Xe, Ze) * 0.9);
   const edgeBev = p.bevel === 'chamfer' || p.bevel === 'round' || p.bevel === 'step' || p.bevel === 'frame';
+  const ac = Math.atan2(Xe, H);
+  const at = ac + Math.acos(Math.min(1, Rs / Math.hypot(Xe, H))); // Berührpunkt der Wand am Ring
   return {
-    Rin, Rs, tb, wb, Xe, Ze, H, rc, c, bev: p.bevel,
-    aw: Math.asin(Math.min(0.98, Xe / Rs)),       // Winkel, bei dem die Wand auf die Schiene trifft
-    ac: Math.atan2(Xe, H),                         // Winkel der Plattenkante
-    da: Math.max(0, p.shoulder) / Rs,              // Auslauf der Schultern (Winkel)
+    Rin, Rs, tb, wb, Xe, Ze, H, rc, c, bev: p.bevel, straight,
+    aw: straight ? at : Math.asin(Math.min(0.98, Xe / Rs)), // Winkel, bei dem die Wand auf die Schiene trifft
+    ac,                                            // Winkel der Plattenkante
+    da: straight ? 0.9 : Math.max(0, p.shoulder) / Rs, // Übergang zum Querschnitt der Schiene (Winkel)
+    af: Math.min(2.9, ac + 0.2 + p.shoulder / 14 * 2),  // straight: bis hier läuft die Plattentiefe in die Schiene aus
     cb: edgeBev ? c : 0,                           // Abstand vom Rand, ab dem die Platte flach ist
   };
+}
+
+// Halbe Breite (längs zum Finger) am Winkel aa
+export function slabWidth(S, aa) {
+  if (S.straight) return aa <= S.ac ? S.Ze : S.wb + (S.Ze - S.wb) * (1 - sm((aa - S.ac) / (S.af - S.ac)));
+  if (aa <= S.aw) return S.Ze;
+  return aa < S.aw + S.da ? S.Ze + (S.wb - S.Ze) * (aa - S.aw) / S.da : S.wb;
 }
 
 // Abstand eines Punktes (X, ax) vom Plattenrand im Grundriss (innen positiv)
@@ -70,8 +85,10 @@ function drop(S, X, ax, d) {
 export function slabRadius(S, a, x, out) {
   const sa = Math.abs(Math.sin(a)), ca = Math.cos(a), ax = Math.abs(x), H = S.H, c = S.c;
   const dz = Math.max(0, ax - (S.Ze - S.rc));
-  const Xw = S.Xe - S.rc + Math.sqrt(Math.max(0, S.rc * S.rc - dz * dz));   // Wandlage (Grundrissecken gerundet)
-  const rWall = sa > 1e-6 ? Xw / sa : 1e9;
+  const inset = S.rc - Math.sqrt(Math.max(0, S.rc * S.rc - dz * dz));      // Grundrissecken gerundet
+  const Xw = S.Xe - inset;
+  const rWall = S.straight ? (S.Rs - inset) / Math.max(1e-6, Math.cos(S.aw - Math.abs(a))) : sa > 1e-6 ? Xw / sa : 1e9;
+  if (ca < 1e-6) { out.r = rWall; out.X = rWall * Math.sin(a); out.d = 0; out.top = false; return rWall; }
   let rTop;
   switch (S.bev) {
     case 'roof': rTop = H / (ca + (c / S.Xe) * sa); break;
@@ -88,9 +105,10 @@ export function slabRadius(S, a, x, out) {
       break;
     }
     case 'chamfer': case 'round': case 'dome': {
-      let r = H / ca;
-      for (let it = 0; it < 7; it++) { const X = r * sa, d = planDist(S, X, ax); r = (H - drop(S, X, ax, d)) / ca; }
-      rTop = r;
+      let lo = 0, hi = Math.min(H / ca, rWall); // Schnitt des Strahls mit der abgekanteten Platte
+      const over = (r) => r * ca - H + drop(S, r * sa, ax, planDist(S, r * sa, ax));
+      if (over(hi) > 0) { for (let it = 0; it < 22; it++) { const m = (lo + hi) / 2; if (over(m) > 0) hi = m; else lo = m; } hi = lo; } else hi = H / ca;
+      rTop = hi;
       break;
     }
     default: rTop = H / ca;

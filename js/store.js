@@ -7,9 +7,17 @@ let state = { rings: [], stack: [], stackMode: 'stack', finger: true, draft: nul
 
 try {
   const raw = localStorage.getItem(KEY);
-  if (raw) state = { ...state, ...JSON.parse(raw) };
+  if (raw) {
+    // Umstieg von der Fassung mit Werkbank: Stand von davor einmalig unverändert (ohne Vorschaubilder) beiseitelegen
+    const old = JSON.parse(raw);
+    if (!old.v && !localStorage.getItem(KEY + '.vorher')) {
+      try { localStorage.setItem(KEY + '.vorher', JSON.stringify(old, (k, v) => (k === 'thumb' ? undefined : v))); } catch (e) { /* kein Platz: Umstieg geht trotzdem */ }
+    }
+    state = { ...state, ...old };
+  }
 } catch (e) { /* Speicher nicht verfügbar – App läuft trotzdem */ }
 
+state.v = 2;
 export const db = state;
 export function persist() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch (e) { return false; }
@@ -28,7 +36,7 @@ export function saveRing({ id, name, params, thumb }) {
 
 export function deleteRing(id) {
   state.rings = state.rings.filter((r) => r.id !== id);
-  state.stack = state.stack.filter((x) => x !== id);
+  state.stack = state.stack.filter((x) => (x.id || x) !== id);
   if (state.draftId === id) state.draftId = null;
   persist();
 }

@@ -2,14 +2,20 @@
 // nach außen orientiertes Netz mit plausiblem Volumen (druckbar).
 import { buildRing, DEFAULTS } from '../js/ring.js';
 import { BEVELS, PLATE_PATTERNS } from '../js/slab.js';
+import { TRIMS } from '../js/trim.js';
+import { PIERCES } from '../js/pierce.js';
 import { FEAT_KINDS, FEAT_LAYOUTS, newFeat } from '../js/motifs.js';
 
 const forms = ['band', 'taper', 'signet', 'bombe', 'wave', 'vee'];
 const profiles = ['flat', 'd', 'comfort', 'round', 'knife', 'bevel', 'concave', 'lens', 'cushion', 'step', 'channel', 'bead', 'double', 'triple', 'slant', 'rimmed'];
 const patterns = ['none', 'grooves', 'flutes', 'milgrain', 'hammered', 'rope', 'knurl', 'facets', 'beads', 'ribs', 'diagonal', 'waves', 'bark', 'dots', 'pyramids', 'scales', 'meander', 'fret', 'steps'];
 let fails = 0, count = 0;
+// --teil=1/4 prüft nur jede vierte Variante, damit mehrere Läufe nebeneinander laufen können
+const [part, parts] = (process.argv.find((x) => x.startsWith('--teil='))?.slice(7) || '1/1').split('/').map(Number);
+let seq = 0;
 
-function check(label, p, quality) {
+function check(label, p, quality, single) {
+  if (seq++ % parts !== part - 1) return null;
   count++;
   const t0 = performance.now();
   const m = buildRing(p, { quality });
@@ -26,6 +32,12 @@ function check(label, p, quality) {
   for (const [key, c] of edges) {
     const a = Math.floor(key / nv), b = key % nv;
     if (c !== 1 || edges.get(b * nv + a) !== 1) { errs.push('nicht geschlossen'); break; }
+  }
+  if (single) { // Durchbrochene Ringe müssen aus einem Stück bestehen
+    const up = Int32Array.from({ length: nv }, (_, i) => i), root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    for (let i = 0; i < idx.length; i += 3) { up[root(idx[i])] = root(idx[i + 1]); up[root(idx[i + 1])] = root(idx[i + 2]); }
+    const pieces = new Set(idx.map(root));
+    if (pieces.size !== 1) errs.push(pieces.size + ' Teile');
   }
   // Fassungen: eigene Körper; Kanten sind doppelt angelegt, daher nach Position verschweißen
   for (const e of m.extras) {
@@ -69,6 +81,24 @@ check('tafel/stein', { ...DEFAULTS, form: 'slab', stones: 'solo', setting: 'beze
 check('tafel/offen', { ...DEFAULTS, form: 'slab', closure: 'open' });
 check('tafel/motiv', { ...DEFAULTS, form: 'slab', feats: [{ type: 'scroll', layout: 'pair', pos: 110 }] });
 check('tafel/export', { ...DEFAULTS, form: 'slab', platePat: 'pyramids', bevel: 'round' }, 'export');
+// Tafel mit geraden Wänden: breiteste Stelle = Ringbreite, darüber läuft die Wand senkrecht
+for (const slabFlare of [0.7, 1, 1.2]) for (const shoulder of [0, 14]) for (const faceAlong of [4, 14]) check(`tafel/gerade/${slabFlare}/${shoulder}/${faceAlong}`, { ...DEFAULTS, form: 'slab', slabFlare, shoulder, faceAlong, bevel: 'none' });
+for (const bevel of Object.keys(BEVELS)) check('tafel/block/' + bevel, { ...DEFAULTS, form: 'slab', slabSides: 'block', bevel });
+{
+  const m = buildRing({ ...DEFAULTS, form: 'slab', bevel: 'none', slabR: 0 }), R = DEFAULTS.size / (2 * Math.PI) + DEFAULTS.thickness;
+  let top = 0, max = 0;
+  for (let i = 0; i < m.positions.length; i += 3) { const x = Math.abs(m.positions[i]), y = m.positions[i + 1]; if (x > max) max = x; if (y > R + 1 && x > top) top = x; }
+  count++;
+  if (Math.abs(top - R) > 0.02 || Math.abs(max - R) > 0.02) { fails++; console.log('FAIL Tafelwand nicht senkrecht', top, max, R); }
+}
+// Bordüren und Durchbrüche, auch in Kombination
+const plain = [['band', {}], ['taper', { taperWidth: 13, width: 4 }], ['offen', { closure: 'open', width: 8 }], ['welle', { path: 'wave', width: 8 }]];
+for (const trim of Object.keys(TRIMS)) for (const [n, o] of plain) check(`rand/${trim}/${n}`, { ...DEFAULTS, form: n === 'taper' ? 'taper' : 'band', width: 11, trim, ...o });
+for (const pierce of Object.keys(PIERCES)) for (const [n, o] of plain) for (const pierceSpan of [120, 360]) for (const stones of ['none', 'solo']) {
+  check(`durchbruch/${pierce}/${n}/${pierceSpan}/${stones}`, { ...DEFAULTS, form: n === 'taper' ? 'taper' : 'band', width: 11, pierce, pierceSpan, stones, stoneL: 8, stoneW: 6, stoneShape: 'oval', stoneCut: 'cab', ...o }, 'preview', true);
+}
+check('durchbruch/export', { ...DEFAULTS, width: 11, pierce: 'scrolls', trim: 'rope' }, 'export', true);
+for (const stoneAngle of [0, 45, 90, 200]) for (const cupHigh of [false, true]) for (const setting of ['bezel', 'cone']) check(`stein/${stoneAngle}/${cupHigh}/${setting}`, { ...DEFAULTS, width: 2, thickness: 1.7, stones: 'solo', stoneShape: 'pear', stoneL: 7, stoneW: 5, stoneAngle, cupHigh, setting });
 // Motive: jeder Typ in jeder Anordnung, auf verschiedenen Grundformen
 const types = Object.keys(FEAT_KINDS), layouts = Object.keys(FEAT_LAYOUTS);
 for (const type of types) for (const layout of layouts) check(`motiv/${type}/${layout}`, { ...DEFAULTS, feats: [{ ...newFeat(type), layout, pos: 70 }] });
@@ -79,9 +109,6 @@ check('zwei Motive + Steine', { ...DEFAULTS, form: 'signet', stones: 'around', s
 check('Motiv + Struktur', { ...DEFAULTS, pattern: 'hammered', profile: 'flat', width: 7, feats: [{ ...newFeat('bulge'), layout: 'around', count: 5, pos: 20 }] });
 check('navette', { ...DEFAULTS, form: 'signet', faceShape: 'navette', faceAcross: 9, faceAlong: 18 });
 check('alles', { ...DEFAULTS, path: 'wave', contour: 'scallop', outline: 'poly', twist: 2, closure: 'open', endStyle: 'ball', pattern: 'bark', profile: 'double' });
-const a = check('preview', { ...DEFAULTS, pattern: 'hammered' });
-const b = check('export', { ...DEFAULTS, pattern: 'hammered' }, 'export');
-console.log(`Vorschau ${a.tris} Dreiecke in ${a.ms.toFixed(0)} ms, Export ${b.tris} in ${b.ms.toFixed(0)} ms`);
-console.log('Beispiel', a.stats);
+check('export', { ...DEFAULTS, pattern: 'hammered' }, 'export');
 console.log(fails ? `${fails} von ${count} fehlgeschlagen` : `Alle ${count} Varianten in Ordnung`);
 process.exit(fails ? 1 : 0);

@@ -98,6 +98,28 @@ export const STYLES = [
     ],
   },
   {
+    id: 'durchbruch', era: 'antike', title: 'Der durchbrochene Ring', when: 'Rom, vor allem ab dem 3. Jh. n. Chr.',
+    stand: 'Wohlhabende Oberschicht, später in vielen Epochen wieder aufgegriffen',
+    lead: 'Metall wie Spitze: Das Ornament entsteht aus dem, was weggeschnitten wird.',
+    preset: { form: 'taper', profile: 'flat', crown: 0.2, width: 4, taperWidth: 13, thickness: 1.3, taperThickness: 1.5, pierce: 'scrolls', pierceSpan: 200, stones: 'solo', stoneShape: 'oval', stoneL: 10, stoneW: 8, stoneCut: 'cab', stoneColor: 'moonstone', setting: 'bezel', wall: 0.7, collar: 1, material: 'silver', patina: 0.5 },
+    sections: [
+      ['Herkunft', 'Römische Goldschmiede stachen Muster mit feinen Meißeln durch dünnes Goldblech. Die Technik heißt opus interrasile und blieb in Byzanz lange beliebt. Später übernahm die feine Laubsäge diese Arbeit.'],
+      ['Warum diese Form', 'Ein breiter Ring wirkt durchbrochen leichter und trägt sich luftiger. Stehen bleiben muss immer ein Gerüst: Rand, Stege und der Grund unter der Fassung halten alles zusammen.'],
+      ['Heute', 'Ranken und Blätter neben einem glatt gewölbten Stein sind ein Klassiker im Silberschmuck. Für den Druck sollten die Stege nicht schmaler als etwa 0,8 mm sein.'],
+    ],
+  },
+  {
+    id: 'kordelrand', era: 'antike', title: 'Der Kordelrand', when: 'Mittelmeerraum, seit dem 1. Jt. v. Chr. verbreitet',
+    stand: 'Etruskische und griechische Oberschicht, heute vor allem Silberschmuck',
+    lead: 'Zwei gedrehte Drähte als Rahmen: ein glattes Band bekommt Halt für das Auge.',
+    preset: { form: 'band', profile: 'd', crown: 0.7, width: 12, thickness: 2, trim: 'ropewire', trimWire: 1, material: 'silver', patina: 0.7 },
+    sections: [
+      ['Herkunft', 'Gedrehte Drähte gehören zur Filigranarbeit, die Etrusker und Griechen meisterhaft beherrschten. Aufgelötet fassen sie Flächen ein und verdecken zugleich die Naht.'],
+      ['Warum diese Form', 'Der Draht verstärkt die Kante eines dünnen Bands. In den Rillen der Kordel sammelt sich dunkle Patina, dadurch hebt sich der Rand vom blanken Mittelfeld ab.'],
+      ['Heute', 'Breite Silberbänder mit Kordelrand sind zeitlos. Die Schwärzung lässt sich in Ringmaker unter „Zier“ und „Ränder“ einstellen.'],
+    ],
+  },
+  {
     id: 'maeander', era: 'antike', title: 'Der Mäander', when: 'Griechenland, ab ca. 900 v. Chr.',
     stand: 'Ornament aller Schichten · im Klassizismus Zeichen von Bildung',
     lead: 'Eine Linie, die sich rechtwinklig einrollt und weiterläuft – das bekannteste Bandornament der Antike.',
