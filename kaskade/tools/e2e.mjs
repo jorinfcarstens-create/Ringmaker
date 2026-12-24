@@ -4,10 +4,11 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const N = +(process.argv[2] || 3);
+const [VW, VH] = (process.argv[3] || '393x852').split('x').map(Number);
 const URL = 'http://localhost:8103/index.html';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await chromium.launch();
-const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
 const page = await ctx.newPage();
 const errors = [];
 page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && errors.push(m.text()));
@@ -16,7 +17,7 @@ await page.goto(URL);
 await page.evaluate(() => { localStorage.clear(); });
 await page.reload();
 await sleep(600);
-const shot = (n) => page.screenshot({ path: 'tools/shots/e2e-' + n + '.png' });
+const shot = (n) => page.screenshot({ path: 'tools/shots/e2e-' + VW + '-' + n + '.png' });
 const tapSel = async (sel) => {
   const b = await page.evaluate((s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + Math.min(r.height / 2, 40) }; }, sel);
   if (!b) throw new Error('fehlt: ' + sel);
@@ -31,7 +32,7 @@ await shot('01-home');
 let wins = 0;
 for (let n = 1; n <= N; n++) {
   await page.evaluate(async () => { const P = await import('./js/progress.js'); P.S.settings.speed = 2; P.save(); });
-  await tapSel('.screen-home .cta, .screen-home [class*=cta], .screen-home .btn.primary');
+  await tapSel('.screen-home .cta');
   await sleep(700);
   if (n === 1) await shot('02-prematch');
   await tapText('Los geht');
@@ -40,12 +41,12 @@ for (let n = 1; n <= N; n++) {
   await page.evaluate(() => window.__kaskade.skipCoach());
   let moves = 0;
   while (true) {
-    const s = await page.evaluate(() => (document.querySelector('.screen-result') ? 'result' : window.__kaskade ? window.__kaskade.state() : null));
+    const s = await page.evaluate(() => (document.querySelector('.screen-result:not(.leave)') ? 'result' : window.__kaskade ? window.__kaskade.state() : null));
     if (s === 'result') break;
     if (!s || !s.idle) { await sleep(60); continue; }
     if (s.coach) await page.evaluate(() => window.__kaskade.skipCoach());
     const m = await page.evaluate(async () => { const ai = await import('./js/ai.js'); return ai.chooseMoves(window.__kaskade.g, { level: 3, r: { rng: (Math.random() * 1e9) | 0 } })[0]; });
-    if (m.t === 'pass') { await tapText('Passen'); }
+    if (m.t === 'pass') { await tapText('Zug beenden'); }
     else {
       const src = m.from === 'hand' || m.t === 'discard' ? `.hc[data-src="hand:${m.i}"]` : m.from === 'stock' ? '.stock' : `.pile[data-src="disc:${m.i}"] .card.ptop`;
       const tgt = m.t === 'play' ? `.casc[data-tgt="casc:${m.to}"] .slot` : `.pile[data-tgt="disc:${m.to}"]`;

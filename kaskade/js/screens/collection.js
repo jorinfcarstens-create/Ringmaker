@@ -1,165 +1,172 @@
-// Kaskade – Sammlung: Decks, Kartenrücken und das Babydino-Album.
-import { h, $, $$, tap, screen, go, esc, topbar, modal, toast } from '../ui.js';
-import { icon, dinoSVG, eggSVG, cardSVG, cardBackSVG, BACKS, DECKS, SPECIES_NAMES } from '../art.js';
-import { setTheme, sfx, initAudio } from '../audio.js';
+// Kaskade – Sammlung: Album, Decks, Kartenrücken, Talismane und der eigene Dino.
+// Was noch fehlt, zeigt seinen Preis und lässt sich gleich hier holen.
+import { h, $, $$, tap, screen, esc, topbar, modal, toast } from '../ui.js';
+import { icon, dinoSVG, eggSVG, cardBackSVG, BACKS, DECKS, SPECIES, SPECIES_NAMES, ACCESSORIES, ACCESSORY_NAMES } from '../art.js';
+import { sfx, initAudio } from '../audio.js';
+import { scene } from '../scene.js';
 import * as P from '../progress.js';
-import { REGIONS, ALBUM } from '../data.js';
-import { withTabs, segmented, shellPill, growBars, bar, nf, burst } from './common.js';
+import { REGIONS, ALBUM, TALISMANS } from '../data.js';
+import { withTabs, banner, segmented, shellCount, refreshShells, bar, burst, pop, deckFan, buyItem, equipItem, priceHTML } from './common.js';
 
 const DECK_IDS = ['nest', 'vulkan', 'eiszeit', 'urmeer', 'klippen', 'museum'];
 const RARITY = ['', 'Häufig', 'Selten', 'Sehr selten'];
-let lastTab = 'decks';
+export const AVATAR_COLORS = ['#FF8FB1', '#FF6F61', '#FF9A5C', '#F7B500', '#8FC74A', '#3DBB78', '#2FB7B0', '#4AA8F0', '#5B7FE0', '#9B6DDE', '#C79BEA', '#C98A4B'];
+const TABS = [
+  { id: 'album', label: 'Album' },
+  { id: 'decks', label: 'Decks' },
+  { id: 'backs', label: 'Rücken' },
+  { id: 'talismans', label: 'Talismane' },
+  { id: 'dino', label: 'Dino' },
+];
+let lastTab = 'album';
 
-export function deckFan(id, n = 5) {
-  const cards = [1, 16 + 4, 32 + 7, 48 + 10, 0];
-  const show = cards.slice(0, n);
-  return `<div class="fan" aria-hidden="true">${show.map((c, i) => `<div class="card fan-c" style="--i:${i - (show.length - 1) / 2}">${cardSVG(c, id)}</div>`).join('')}</div>`;
+// Ein Klick-Hörer für viele Kacheln, deren Inhalt neu gebaut wird
+function delegate(el, sel, fn) {
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest(sel);
+    if (!b) return;
+    initAudio();
+    sfx('tap');
+    fn(b);
+  });
 }
-export const deckRegion = (id) => REGIONS.find((r) => r.deck === id);
 
 screen('collection', (root, params = {}) => {
   withTabs(root, 'collection');
-  const tb = topbar('Sammlung');
-  const right = h(`<div class="tb-right"></div>`);
-  right.appendChild(shellPill());
-  tb.appendChild(right);
-  root.appendChild(tb);
-  const tab = params.tab || lastTab;
-  const seg = segmented(
-    [
-      { id: 'decks', label: 'Decks' },
-      { id: 'backs', label: 'Rücken' },
-      { id: 'album', label: 'Album' },
-    ],
-    tab,
-    (id) => show(id),
-  );
-  const segWrap = h(`<div class="seg-wrap"></div>`);
-  segWrap.appendChild(seg);
-  root.appendChild(segWrap);
-  const sc = h(`<div class="scroll col-scroll"></div>`);
+  let head;
+  const paintHead = () => {
+    const el = banner(root, topbar('Sammlung', { right: shellCount() }));
+    if (head) head.replaceWith(el);
+    head = el;
+  };
+  paintHead();
+  if (params.tab) lastTab = params.tab;
+  root.appendChild(segmented(TABS, lastTab, (id) => show(id)));
+  const sc = h('<div class="scroll"></div>');
   root.appendChild(sc);
-  const panes = {};
-  const builders = { decks: buildDecks, backs: buildBacks, album: buildAlbum };
+  const builders = { album: buildAlbum, decks: buildDecks, backs: buildBacks, talismans: buildTalismans, dino: buildDino };
   function show(id) {
     lastTab = id;
-    if (!panes[id]) {
-      panes[id] = builders[id]();
-      sc.appendChild(panes[id]);
-      growBars(panes[id]);
-    }
-    for (const k in panes) panes[k].hidden = k !== id;
+    sc.innerHTML = '';
     sc.scrollTop = 0;
+    sc.appendChild(builders[id]());
+    const on = $('.seg-b.on', root);
+    if (on) on.parentNode.scrollTo({ left: on.offsetLeft - on.parentNode.clientWidth / 2 + on.offsetWidth / 2, behavior: 'smooth' });
   }
-  show(tab);
+  // Holen oder benutzen; render baut die Kacheln neu
+  async function choose(type, id, render, text) {
+    if (P.owns(type, id)) equipItem(type, id);
+    else if (!(await buyItem(type, id, text))) return;
+    if (type === 'deck') paintHead();
+    render();
+    refreshShells(root);
+    burst($('.on .pic, .on.pic', sc), 10);
+  }
+  show(lastTab);
 
-  // ---------- Decks ----------
   function buildDecks() {
-    const pane = h(`<div class="pane decks"></div>`);
+    const pane = h('<div class="pane decks"></div>');
     const render = () => {
-      pane.innerHTML = '';
-      for (const id of DECK_IDS) {
-        const d = DECKS[id];
-        const own = P.owns('deck', id);
-        const on = P.S.deck === id;
-        const reg = deckRegion(id);
-        const el = h(`<article class="deck-card panel ${own ? '' : 'locked'} ${on ? 'on' : ''}" style="--deck:${d.colors[0].main}">
-          <div class="deck-stage" style="background:${d.table.bg}">${deckFan(id)}${own ? '' : `<span class="lock-disc">${icon('lock')}</span>`}</div>
-          <div class="deck-body">
-            <div class="row"><h3 class="grow">${esc(d.name)}</h3>${on ? `<span class="pill on-pill">${icon('check')} Im Spiel</span>` : ''}</div>
-            <p class="muted">${esc(d.desc)}</p>
-            <div class="deck-act"></div>
-          </div>
-        </article>`);
-        const act = $('.deck-act', el);
-        if (own && !on) {
-          act.appendChild(tap(h(`<button class="btn small primary">Auswählen</button>`), (e) => {
-            P.equip('deck', id);
-            setTheme(id);
-            render();
-            burst($(`.deck-card.on .deck-stage`, pane), 10);
-            toast('Deck „' + d.name + '“ liegt jetzt auf dem Tisch.');
-          }));
-        } else if (!own) {
-          act.appendChild(h(`<span class="lock-why">${icon('map')} Kommt mit ${esc(reg ? reg.name : 'der Reise')}</span>`));
-          act.appendChild(tap(h(`<button class="btn small sun">${icon('shell')} ${nf(P.price('deck', id))}</button>`), () => go('shop', { section: 'deck' })));
-        }
-        pane.appendChild(el);
-      }
+      pane.innerHTML = DECK_IDS.map((id) => {
+        const d = DECKS[id], own = P.owns('deck', id), on = P.S.deck === id;
+        return `<button class="deck ${on ? 'on' : ''} ${own ? '' : 'locked'}" data-id="${id}"><span class="pic">${scene(id, { w: 360, h: 128, horizon: 0.56, zoom: 0.62 })}${deckFan(id, 5)}</span><span class="deck-t"><b>${esc(d.name)}</b>${on ? `<em>${icon('check')}Im Spiel</em>` : own ? '<em class="use">Benutzen</em>' : priceHTML('deck', id)}</span></button>`;
+      }).join('');
     };
     render();
+    delegate(pane, '.deck', (b) => {
+      const id = b.dataset.id;
+      const reg = REGIONS.find((r) => r.deck === id);
+      if (P.S.deck !== id) choose('deck', id, render, `${DECKS[id].desc} Gibt es auch geschenkt, sobald du die Region ${reg.name} erreichst.`);
+    });
     return pane;
   }
 
-  // ---------- Kartenrücken ----------
   function buildBacks() {
-    const pane = h(`<div class="pane backs"><p class="pane-intro muted">Tippe einen Rücken an, um ihn zu benutzen. Neue gibt's im Laden.</p><div class="back-grid"></div></div>`);
-    const grid = $('.back-grid', pane);
+    const pane = h('<div class="pane grid3"></div>');
     const render = () => {
-      grid.innerHTML = '';
-      for (const b of BACKS) {
-        const own = P.owns('back', b.id);
-        const on = P.S.back === b.id;
-        const el = h(`<button class="back-tile ${own ? '' : 'locked'} ${on ? 'on' : ''}" aria-label="${esc(b.name)}">
-          <div class="card">${cardBackSVG(b.id)}</div>
-          ${on ? `<span class="tick">${icon('check')}</span>` : ''}${own ? '' : `<span class="lock-disc sm">${icon('lock')}</span>`}
-          <b>${esc(b.name)}</b>
-        </button>`);
-        tap(el, () => {
-          if (own) {
-            if (on) return;
-            P.equip('back', b.id);
-            render();
-            burst($('.back-tile.on .card', grid), 8);
-          } else if (DECKS[b.id]) toast('Dieser Rücken kommt mit dem Deck „' + DECKS[b.id].name + '“.');
-          else go('shop', { section: 'back' });
-        });
-        grid.appendChild(el);
-      }
+      pane.innerHTML = BACKS.map((b) => {
+        const own = P.owns('back', b.id), on = P.S.back === b.id, withDeck = DECKS[b.id] && !own;
+        return `<button class="item ${on ? 'on' : ''} ${own ? '' : 'locked'}" data-id="${b.id}"><span class="card pic">${cardBackSVG(b.id)}</span><b>${esc(b.name)}</b>${on ? `<em>${icon('check')}Im Spiel</em>` : own ? '' : withDeck ? '<small>Kommt mit dem Deck</small>' : priceHTML('back', b.id)}</button>`;
+      }).join('');
     };
     render();
+    delegate(pane, '.item', (b) => {
+      const id = b.dataset.id;
+      if (P.S.back === id) return;
+      if (DECKS[id] && !P.owns('back', id)) return toast('Dieser Rücken gehört zum Deck ' + DECKS[id].name + '.');
+      choose('back', id, render, 'So sehen deine Karten von hinten aus.');
+    });
     return pane;
   }
 
-  // ---------- Album ----------
+  function buildTalismans() {
+    const pane = h('<div class="pane"><p class="lead">Ein Talisman hilft dir einmal pro Partie.</p><div class="list"></div></div>');
+    const list = $('.list', pane);
+    const render = () => {
+      list.innerHTML = TALISMANS.map((t) => {
+        const own = P.owns('talisman', t.id), on = P.S.talisman === t.id;
+        return `<button class="li ${on ? 'on' : ''}" data-id="${t.id}"><span class="tal-ic pic">${icon(t.icon)}</span><span class="grow"><b>${esc(t.name)}</b><small>${esc(t.desc)}</small></span>${on ? `<span class="tick">${icon('check')}</span>` : own ? '' : priceHTML('talisman', t.id)}</button>`;
+      }).join('');
+    };
+    render();
+    delegate(pane, '.li', (b) => P.S.talisman !== b.dataset.id && choose('talisman', b.dataset.id, render, TALISMANS.find((t) => t.id === b.dataset.id).desc));
+    return pane;
+  }
+
+  function buildDino() {
+    const A = P.S.avatar;
+    const pane = h(`<div class="pane dino"><div class="av-stage"></div><div class="row-x species"></div><div class="swatches">${AVATAR_COLORS.map((c) => `<button class="sw" data-c="${c}" style="--c:${c}" aria-label="Farbe ${c}"></button>`).join('')}</div><div class="grid4 accs"></div></div>`);
+    const stage = $('.av-stage', pane);
+    const render = (bounce) => {
+      stage.innerHTML = `${scene(P.S.deck, { w: 360, h: 190, horizon: 0.72, zoom: 0.72 })}<div class="av-dino">${dinoSVG({ ...A, mood: 'cheer' })}</div>`;
+      if (bounce !== false) pop($('.av-dino', stage));
+      const sp = $('.species', pane), x = sp.scrollLeft;
+      sp.innerHTML = SPECIES.map((s) => `<button class="sp ${s === A.species ? 'on' : ''}" data-s="${s}" aria-label="${esc(SPECIES_NAMES[s])}">${dinoSVG({ species: s, color: A.color, mood: 'happy' })}</button>`).join('');
+      sp.scrollLeft = x;
+      for (const b of $$('.sw', pane)) b.classList.toggle('on', b.dataset.c.toLowerCase() === String(A.color).toLowerCase());
+      $('.accs', pane).innerHTML = ACCESSORIES.map((a) => {
+        const own = P.owns('accessory', a), on = a === (A.accessory || 'none');
+        return `<button class="item ${on ? 'on' : ''} ${own ? '' : 'locked'}" data-a="${a}"><span class="pic">${dinoSVG({ species: A.species, color: A.color, accessory: a, mood: 'happy' })}</span><b>${a === 'none' ? 'Ohne' : esc(ACCESSORY_NAMES[a])}</b>${own ? '' : priceHTML('accessory', a)}</button>`;
+      }).join('');
+    };
+    render(false);
+    const set = (patch) => {
+      P.setAvatar(patch);
+      render();
+    };
+    delegate(pane, '.sp', (b) => set({ species: b.dataset.s }));
+    delegate(pane, '.sw', (b) => set({ color: b.dataset.c }));
+    delegate(pane, '.accs .item', (b) => choose('accessory', b.dataset.a, render));
+    return pane;
+  }
+
   function buildAlbum() {
     const total = P.albumCount();
-    const pane = h(`<div class="pane album">
-      <div class="album-head panel">
-        <span class="album-ic">${icon('book')}</span>
-        <div class="grow"><b>${total} von 72 Babydinos</b>${bar(total, 72, 'fat')}<span class="muted">Jeder Sieg bringt einen Fund. Doppelte geben Muscheln.</span></div>
-      </div>
-    </div>`);
+    const pane = h(`<div class="pane album"><div class="lead-row"><p class="lead">Jeder Sieg lässt einen Babydino schlüpfen.</p><b>${total} von ${ALBUM.length}</b></div>${bar(total, ALBUM.length)}</div>`);
     for (const id of DECK_IDS) {
       const items = ALBUM.filter((a) => a.deck === id);
       const own = P.owns('deck', id);
       const found = items.filter((a) => P.S.album[a.id]).length;
-      const grp = h(`<section class="album-grp ${own ? '' : 'locked'}">
-        <div class="grp-h"><h3>${esc(DECKS[id].name)}</h3><span class="grp-n ${found === 12 ? 'full' : ''}">${found}/12</span></div>
-        ${bar(found, 12, 'thin')}
-        ${own ? '' : `<p class="grp-lock">${icon('lock')} Schalte das Deck „${esc(DECKS[id].name)}“ frei, dann schlüpfen hier neue Dinos.</p>`}
-        <div class="album-grid"></div>
-      </section>`);
-      const g = $('.album-grid', grp);
-      let html = '';
-      for (const a of items) {
-        const n = P.S.album[a.id] || 0;
-        if (n)
-          html += `<button class="alb has r${a.rarity}" data-id="${a.id}"><span class="alb-d">${dinoSVG({ species: a.species, color: a.color, accessory: a.accessory, skeleton: id === 'museum', mood: 'happy' })}${a.rarity > 1 ? `<span class="alb-r">${'★'.repeat(a.rarity)}</span>` : ''}</span><b>${esc(a.name)}</b>${n > 1 ? `<span class="alb-n">×${n}</span>` : ''}</button>`;
-        else html += `<button class="alb none" data-id="${a.id}" aria-label="Noch nicht gefunden"><span class="alb-d">${eggSVG({ color: own ? '#E8DFCB' : '#DDD5C2' })}<i>?</i></span><b>???</b></button>`;
-      }
-      g.innerHTML = html;
-      pane.appendChild(grp);
+      pane.appendChild(
+        h(`<section class="alb-sec"><div class="alb-h"><h3>${esc(DECKS[id].name)}</h3><span>${own || found ? found + ' von ' + items.length : `${icon('lock')} mit dem Deck`}</span></div>
+        ${
+          own || found
+            ? `<div class="grid4">${items
+                .map((a) => {
+                  const n = P.S.album[a.id] || 0;
+                  return n
+                    ? `<button class="alb has r${a.rarity}" data-id="${a.id}">${dinoSVG({ species: a.species, color: a.color, accessory: a.accessory, skeleton: id === 'museum', mood: 'happy' })}<b>${esc(a.name)}</b></button>`
+                    : `<button class="alb none" data-id="${a.id}" aria-label="Noch nicht gefunden">${eggSVG({ color: '#DCD6EA' })}</button>`;
+                })
+                .join('')}</div>`
+            : ''
+        }</section>`),
+      );
     }
-    // ein Listener für alle Kacheln
-    pane.addEventListener('click', (e) => {
-      const b = e.target.closest('.alb');
-      if (!b) return;
-      initAudio();
-      sfx('tap');
+    delegate(pane, '.alb', (b) => {
       const a = ALBUM.find((x) => x.id === b.dataset.id);
       if (b.classList.contains('has')) detail(a);
-      else toast(P.owns('deck', a.deck) ? 'Noch nicht geschlüpft. Gewinne Partien, um es zu finden!' : 'Gehört zum Deck „' + DECKS[a.deck].name + '“.');
+      else toast('Dieses Ei ist noch zu. Gewinne Partien, dann schlüpft es.');
     });
     return pane;
   }
@@ -168,14 +175,8 @@ screen('collection', (root, params = {}) => {
 function detail(a) {
   const n = P.S.album[a.id] || 0;
   modal({
-    title: '',
-    html: `<div class="alb-detail r${a.rarity}">
-      <div class="alb-big bob">${dinoSVG({ species: a.species, color: a.color, accessory: a.accessory, skeleton: a.deck === 'museum', mood: 'cheer' })}</div>
-      <h2>${esc(a.name)}</h2>
-      <div class="alb-meta"><span class="pill">${'★'.repeat(a.rarity)} ${RARITY[a.rarity]}</span><span class="pill">${esc(SPECIES_NAMES[a.species] || a.species)}</span></div>
-      <p class="alb-fact">${esc(a.fact)}</p>
-      <p class="muted">${n === 1 ? 'Einmal gefunden' : n + '× gefunden'} · Deck ${esc(DECKS[a.deck].name)}</p>
-    </div>`,
+    html: `<div class="alb-detail"><div class="alb-big">${scene(a.deck, { w: 340, h: 200, horizon: 0.72, zoom: 0.75 })}<span class="bob">${dinoSVG({ species: a.species, color: a.color, accessory: a.accessory, skeleton: a.deck === 'museum', mood: 'cheer' })}</span></div>
+      <h2>${esc(a.name)}</h2><p class="alb-kind">${esc(SPECIES_NAMES[a.species] || a.species)} · ${RARITY[a.rarity]} · ${n === 1 ? 'einmal gefunden' : n + '-mal gefunden'}</p><p>${esc(a.fact)}</p></div>`,
     buttons: [{ label: 'Süß!', cls: 'primary', value: true }],
   });
 }

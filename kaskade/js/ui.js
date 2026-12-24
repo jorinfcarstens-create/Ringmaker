@@ -86,13 +86,14 @@ export function starsHTML(n, max = 3) {
   for (let i = 0; i < max; i++) s += icon(i < n ? 'star' : 'starEmpty');
   return s + '</span>';
 }
-export const shellsHTML = (n) => `<span class="pill">${icon('shell')}<span class="n">${n}</span></span>`;
 export const dino = (o) => dinoSVG(o);
 export const cardHTML = (card, deck, cls = '') => `<div class="card ${cls}">${cardSVG(card, deck)}</div>`;
 export const cardBackHTML = (back, cls = '') => `<div class="card back ${cls}">${cardBackSVG(back)}</div>`;
-export function topbar(title, { back = null, right = '' } = {}) {
-  const el = h(`<div class="topbar">${back ? `<button class="iconbtn" data-back aria-label="Zurück">${icon('back')}</button>` : ''}<h1>${esc(title)}</h1>${right}</div>`);
+// Kopfzeile: Titel, optional Zurück-Knopf links und etwas rechts.
+export function topbar(title, { back = null, right = null } = {}) {
+  const el = h(`<header class="top">${back ? `<button class="round" data-back aria-label="Zurück">${icon('back')}</button>` : ''}<h1>${esc(title)}</h1></header>`);
   if (back) tap($('[data-back]', el), back);
+  if (right) el.appendChild(right);
   return el;
 }
 export function haptic(ms = 10) {

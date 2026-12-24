@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Kaskade – Spieltisch (Dev)</title>
 <link rel="stylesheet" href="../css/base.css">
+<link rel="stylesheet" href="../css/screens.css">
 <link rel="stylesheet" href="../css/game.css">
 <style>.dev-stub { padding: 30px 20px; display: flex; flex-direction: column; gap: 12px; } .dev-stub h1 { font-size: 24px; }</style>
 </head>
@@ -20,6 +21,7 @@ import { screen, go, h, tap } from '../js/ui.js';
 import * as P from '../js/progress.js';
 import { setSound, setTheme } from '../js/audio.js';
 import '../js/game.js';
+import '../js/screens/result.js';
 import { newGame } from '../js/engine.js';
 
 const q = new URLSearchParams(location.search);
@@ -38,7 +40,7 @@ const stub = (id) => screen(id, (root, params) => {
   root.appendChild(h(`<div class="dev-stub"><h1>Stub: ${id}</h1><pre>${JSON.stringify(params)}</pre><button class="btn primary">Neue Partie</button></div>`));
   tap(root.querySelector('button'), () => location.reload());
 });
-['home', 'map', 'prematch'].forEach(stub);
+['home', 'map'].forEach(stub);
 
 // setup=fans: erzeugt einen Spielstand mitten in der Partie (lange Ablage-Fächer, 7 Handkarten),
 // nur durch Umlegen echter Karten aus dem Nachziehstapel (Invariante bleibt erhalten).

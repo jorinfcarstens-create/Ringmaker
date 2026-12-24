@@ -6,6 +6,8 @@ const [q = '', out = '/tmp/kshots/a.png', w = '390', hh = '844', ms = '1500', js
 const b = await chromium.launch();
 const ctx = await b.newContext({ viewport: { width: +w, height: +hh }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
 const p = await ctx.newPage();
+// Notch und Home-Balken nachstellen: SAFE=59,34
+if (process.env.SAFE) { const [top, bottom] = process.env.SAFE.split(',').map(Number); const c = await ctx.newCDPSession(p); await c.send('Emulation.setSafeAreaInsetsOverride', { insets: { top, bottom, left: 0, right: 0 } }); }
 const errs = [];
 p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ': ' + m.text()); });
 p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));

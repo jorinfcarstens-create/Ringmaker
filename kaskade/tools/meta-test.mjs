@@ -109,35 +109,38 @@ async function walk(browser, name, save) {
   }
 
   // Tagesaufgabe, Turm, freies Spiel
-  await click(page, live('.tile.daily'), 'daily');
+  await click(page, live('.way.daily'), 'daily');
   await expectScreen(page, 'prematch', name + ' daily');
   await shot(page, `${name}-prematch-daily`, 600);
-  await click(page, live('.topbar [data-back]'), 'back');
+  await click(page, live('header.top [data-back]'), 'back');
   await expectScreen(page, 'home', name + ' back from daily');
-  await click(page, live('.tile.tower'), 'tower');
+  await click(page, live('.way.tower'), 'tower');
   await page.waitForTimeout(400);
   if ((await cur(page)) === 'prematch') {
     await shot(page, `${name}-prematch-tower`, 600);
-    await click(page, live('.topbar [data-back]'), 'back');
+    await click(page, live('header.top [data-back]'), 'back');
     await expectScreen(page, 'home', name + ' back from tower');
-  } else await shot(page, `${name}-home-towertoast`, 200);
+  } else {
+    await shot(page, `${name}-home-tower`, 200);
+    await closeModal(page);
+  }
   for (const l of [1, 4]) {
-    await click(page, live(`.free-b[data-l="${l}"]`), 'free ' + l);
+    await click(page, live('.way.free'), 'free');
+    await page.waitForTimeout(350);
+    if (l === 1) await shot(page, `${name}-free`, 100);
+    await click(page, `#overlay .modal .btn.free-b:nth-of-type(${l})`, 'free ' + l);
     await expectScreen(page, 'prematch', name + ' free');
-    if (l === 4) await shot(page, `${name}-prematch-free`, 500);
-    await click(page, live('.topbar [data-back]'), 'back');
+    await click(page, live('header.top [data-back]'), 'back');
     await expectScreen(page, 'home', name + ' back from free');
   }
-  // Avatar
+  // Eigener Dino
   await click(page, live('.hero-dino'), 'avatar');
-  await expectScreen(page, 'avatar', name + ' avatar');
+  await expectScreen(page, 'collection', name + ' avatar');
   await click(page, live('.sp[data-s="ptero"]'), 'species');
   await click(page, live('.sw[data-c="#4AA8F0"]'), 'color');
-  await shot(page, `${name}-avatar`, 500);
-  await scrollTo(page, 'end');
-  await shot(page, `${name}-avatar-bottom`);
-  await click(page, live('.pre-foot .btn'), 'fertig');
-  await expectScreen(page, 'home', name + ' avatar back');
+  const av = await page.evaluate(() => window.P.S.avatar);
+  if (av.species !== 'ptero' || av.color !== '#4AA8F0') problems.push(name + ': Dino nicht geändert');
+  await shot(page, `${name}-dino`, 500);
 
   // Reise
   await tab('map');
@@ -150,7 +153,7 @@ async function walk(browser, name, save) {
   await scrollTo(page, 0);
   await click(page, live('.stop.open'), 'stop');
   await expectScreen(page, 'prematch', name + ' stop');
-  await click(page, live('.topbar [data-back]'), 'back');
+  await click(page, live('header.top [data-back]'), 'back');
   await expectScreen(page, 'map', name + ' back to map');
   const closed = await page.$(live('.stop.closed'));
   if (closed) {
@@ -163,16 +166,32 @@ async function walk(browser, name, save) {
   // Sammlung
   await tab('collection');
   await expectScreen(page, 'collection', name + ' collection');
-  await click(page, live('.seg-b[data-id="decks"]'), 'decks');
+  const seg = (id) => click(page, live(`.seg-b[data-id="${id}"]`), 'reiter ' + id);
+  await seg('decks');
   await shot(page, `${name}-col-decks`, 500);
-  const sel = await page.$(live('.deck-act .btn.primary'));
-  if (sel) {
-    await sel.click();
-    await page.waitForTimeout(300);
+  const use = await page.$(live('.deck:not(.locked):not(.on)'));
+  if (use) {
+    const id = await use.getAttribute('data-id');
+    await use.click();
+    if ((await page.evaluate(() => window.P.S.deck)) !== id) problems.push(name + ': Deckwechsel');
   }
-  await click(page, live('.seg-b[data-id="backs"]'), 'backs');
-  await shot(page, `${name}-col-backs`);
-  await click(page, live('.seg-b[data-id="album"]'), 'album');
+  // kaufen: Talismane, Rücken, Schmuck – jeweils das Erste, was noch fehlt
+  for (const [tab2, sel] of [['talismans', '.li:has(.price)'], ['backs', '.item.locked:has(.price)'], ['dino', '.accs .item.locked']]) {
+    await seg(tab2);
+    await shot(page, `${name}-col-${tab2}`, 400);
+    const it = await page.$(live(sel));
+    if (!it) continue;
+    const poor = await it.$('.price.poor');
+    const before = await page.evaluate(() => window.P.S.shells);
+    await it.scrollIntoViewIfNeeded();
+    await it.click();
+    await shot(page, `${name}-buy-${tab2}`, 450);
+    await click(page, '#overlay .modal .btn.primary', 'kaufen');
+    await page.waitForTimeout(250);
+    const after = await page.evaluate(() => window.P.S.shells);
+    if (poor ? after !== before : !(after < before)) problems.push(`${name}: Kauf ${tab2} ${before} -> ${after}`);
+  }
+  await seg('album');
   await shot(page, `${name}-col-album`, 600);
   const alb = await page.$(live('.alb.has'));
   if (alb) {
@@ -182,30 +201,6 @@ async function walk(browser, name, save) {
   }
   await scrollTo(page, 'end');
   await shot(page, `${name}-col-album-end`);
-
-  // Laden
-  await tab('shop');
-  await expectScreen(page, 'shop', name + ' shop');
-  await shot(page, `${name}-shop`, 500);
-  const affordable = await page.$(live('.btn.price:not(.poor)'));
-  if (affordable) {
-    await affordable.scrollIntoViewIfNeeded();
-    const before = await page.evaluate(() => window.P.S.shells);
-    await affordable.click();
-    await shot(page, `${name}-shop-buy`, 500);
-    await click(page, '#overlay .modal .actions .btn.sun', 'kaufen');
-    await shot(page, `${name}-shop-bought`, 350);
-    const after = await page.evaluate(() => window.P.S.shells);
-    if (!(after < before)) problems.push(name + ': Kauf hat nichts abgezogen');
-  }
-  const poor = await page.$(live('.btn.price.poor'));
-  if (poor) {
-    await poor.scrollIntoViewIfNeeded();
-    await poor.click();
-    await page.waitForTimeout(200);
-  }
-  await scrollTo(page, 'end');
-  await shot(page, `${name}-shop-end`, 800);
 
   // Erfolge
   await tab('achievements');
@@ -224,6 +219,8 @@ async function walk(browser, name, save) {
   const tabHidden = await page.evaluate(() => document.querySelector('.tabbar').classList.contains('hidden'));
   if (!tabHidden) problems.push(name + ': Tab-Leiste sichtbar in Einstellungen');
   await shot(page, `${name}-settings`, 400);
+  await click(page, live('[data-k="quick"]'), 'quick');
+  if (!(await page.evaluate(() => window.P.S.settings.quick))) problems.push('quick not saved');
   await click(page, live('[data-k="music"]'), 'music');
   await click(page, live('.speed button[data-v="2"]'), 'speed');
   if ((await page.evaluate(() => window.P.S.settings.speed)) !== 2) problems.push('speed not saved');
@@ -235,7 +232,7 @@ async function walk(browser, name, save) {
   if (await page.$('.tu')) problems.push('Regeln schließen nicht');
   await click(page, live('[data-reset]'), 'reset');
   await shot(page, `${name}-reset-1`, 400);
-  await click(page, '#overlay .modal .actions .btn.coral', 'reset weiter');
+  await click(page, '#overlay .modal .actions .btn.danger', 'reset weiter');
   await page.waitForTimeout(300);
   await shot(page, `${name}-reset-2`, 300);
   await click(page, '#overlay .modal .actions .btn.primary', 'behalten');

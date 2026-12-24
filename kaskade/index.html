@@ -7,11 +7,12 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kaskade">
-<meta name="theme-color" content="#FFF6E5">
+<meta name="theme-color" content="#7FD3E6">
 <title>Kaskade</title>
-<meta name="claude:search" content="Kaskade ist ein Dino-Kartenspiel im Hochformat fürs Handy. Man legt Zahlenkarten von 1 bis 12 auf gemeinsame Reihen und leert als Erste den eigenen Schatzstapel, gegen Computer-Dinos in vier Stärken. Bunter Sticker-Look mit Baby-Dinos, Reise-Karte, Sternen, Sammelalbum und Erfolgen. Ein Ablege-Kartenspiel, Solitär-artig, auf Deutsch.">
+<meta name="claude:search" content="Kaskade ist ein Dino-Kartenspiel im Hochformat fürs Handy. Man legt Zahlenkarten von 1 bis 12 auf gemeinsame Reihen und leert als Erste den eigenen Schatzstapel, gegen Computer-Dinos in vier Stärken. Gemalte Urzeit-Welten mit Baby-Dinos, Reise, Sternen, Sammelalbum und Erfolgen. Ein Ablege-Kartenspiel, Solitär-artig, auf Deutsch.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/fredoka.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/screens.css">
 <link rel="stylesheet" href="css/game.css">
@@ -19,6 +20,8 @@
 <body>
 <div id="app"></div>
 <div id="overlay"></div>
+<div id="sat"></div>
+<div id="turnme"><svg viewBox="0 0 100 100" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><rect x="33" y="14" width="34" height="62" rx="8"/><path d="M16 62a40 40 0 0 0 20 27M36 89l-11 1M36 89l-4-11"/></svg><p>Dreh dein Handy hochkant,<br>dann geht es weiter.</p></div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

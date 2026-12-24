@@ -5,6 +5,8 @@ import { setSound, setMusic, setTheme, sfx, initAudio } from '../audio.js';
 import * as P from '../progress.js';
 import { TUTORIAL } from '../data.js';
 import { cardOf } from '../engine.js';
+import { scene } from '../scene.js';
+import { banner } from './common.js';
 
 // ---------- Spielstand sichern ----------
 export async function backupSave() {
@@ -51,7 +53,7 @@ function applySettings() {
 
 // ---------- So wird gespielt ----------
 const art = {
-  goal: () => `<div class="tu-stack">${[0, 1, 2].map((i) => `<div class="card" style="--i:${i}">${cardBackSVG(P.S.back)}</div>`).join('')}<div class="card top">${cardSVG(cardOf(7), P.S.deck)}</div></div><span class="tu-flag">${icon('trophy')}</span>`,
+  goal: () => `<div class="tu-stack">${[0, 1, 2].map((i) => `<div class="card" style="--i:${i}">${cardBackSVG(P.S.back)}</div>`).join('')}<div class="card top">${cardSVG(cardOf(7), P.S.deck)}</div></div>`,
   cascades: () => `<div class="tu-casc">${[1, 2, 3, 4].map((v, i) => `<div class="card" style="--i:${i}">${cardSVG(cardOf(v), P.S.deck)}</div>`).join('')}<span class="tu-next">5?</span></div>`,
   treasure: () => `<div class="tu-stack">${[0, 1, 2].map((i) => `<div class="card" style="--i:${i}">${cardBackSVG(P.S.back)}</div>`).join('')}<div class="card top glow">${cardSVG(cardOf(1), P.S.deck)}</div></div>`,
   hand: () => `<div class="tu-fan">${[cardOf(1), cardOf(5), cardOf(9), 0, cardOf(3)].map((c, i) => `<div class="card" style="--i:${i - 2}">${cardSVG(c, P.S.deck)}</div>`).join('')}</div>`,
@@ -59,22 +61,21 @@ const art = {
   comet: () => `<div class="tu-one"><div class="card big glow">${cardSVG(0, P.S.deck)}</div></div>`,
   chain: () => `<div class="tu-casc">${[3, 4, 5, 6].map((v, i) => `<div class="card" style="--i:${i}">${cardSVG(cardOf(v), P.S.deck)}</div>`).join('')}<span class="tu-badge">×4</span></div>`,
   farblauf: () => `<div class="tu-casc">${[6, 7, 8].map((v, i) => `<div class="card" style="--i:${i}">${cardSVG(cardOf(v), P.S.deck)}</div>`).join('')}<span class="tu-badge sun">+1</span></div>`,
-  talisman: () => `<div class="tu-one"><span class="tal-big" style="--c:#4AA8F0">${icon('eye')}</span></div>`,
+  talisman: () => `<div class="tu-one"><span class="tal-ic big">${icon('eye')}</span></div>`,
 };
 export function showRules(startAt = 0) {
   let i = startAt;
-  const back = h(`<div class="modal-back tu-back"><div class="modal tu">
-    <button class="tu-x iconbtn" aria-label="Schließen">${icon('close')}</button>
+  const back = h(`<div class="modal-back"><div class="modal tu">
+    <button class="round tu-x" aria-label="Schließen">${icon('close')}</button>
     <div class="tu-art"></div>
-    <div class="tu-txt"><small></small><h2></h2><p></p></div>
+    <div class="tu-txt"><h2></h2><p></p></div>
     <div class="tu-dots">${TUTORIAL.map(() => '<i></i>').join('')}</div>
     <div class="tu-nav"><button class="btn tu-prev" aria-label="Zurück">${icon('back')}</button><button class="btn primary grow tu-next-b">Weiter</button></div>
   </div></div>`);
   const m = $('.modal', back);
   const render = (dir = 0) => {
     const s = TUTORIAL[i];
-    $('.tu-art', m).innerHTML = (art[s.focus] || art.goal)();
-    $('.tu-txt small', m).textContent = 'Schritt ' + (i + 1) + ' von ' + TUTORIAL.length;
+    $('.tu-art', m).innerHTML = scene(P.S.deck, { w: 340, h: 190, horizon: 0.4, zoom: 0.62 }) + (art[s.focus] || art.goal)();
     $('.tu-txt h2', m).textContent = s.title;
     $('.tu-txt p', m).textContent = s.text;
     $$('.tu-dots i', m).forEach((d, k) => d.classList.toggle('on', k === i));
@@ -120,22 +121,24 @@ export function showRules(startAt = 0) {
   $('#overlay').appendChild(back);
 }
 
-function sw(on) {
-  return `<span class="switch ${on ? 'on' : ''}" aria-hidden="true"><i></i></span>`;
-}
+const sw = (on) => `<span class="switch ${on ? 'on' : ''}" aria-hidden="true"><i></i></span>`;
+const toggle = (k, on, name, small, ic) => `<button class="li" data-k="${k}" role="switch" aria-checked="${!!on}"><span class="set-ic">${icon(ic)}</span><span class="grow"><b>${name}</b><small>${small}</small></span>${sw(on)}</button>`;
+const link = (attr, name, small, ic, cls = '') => `<button class="li ${cls}" ${attr}><span class="set-ic">${icon(ic)}</span><span class="grow"><b>${name}</b><small>${small}</small></span></button>`;
 
 screen('settings', (root) => {
-  root.appendChild(topbar('Einstellungen', { back: () => go('home') }));
-  const sc = h(`<div class="scroll set-scroll"></div>`);
+  banner(root, topbar('Einstellungen', { back: () => go('home') }));
+  const sc = h('<div class="scroll"></div>');
   root.appendChild(sc);
+  const pane = h('<div class="pane"></div>');
+  sc.appendChild(pane);
   const s = P.S.settings;
 
-  const play = h(`<section class="set-sec"><h3>Spiel</h3><div class="set-list panel">
-    <button class="set-row" data-k="sound" role="switch" aria-checked="${!!s.sound}"><span class="set-ic" style="--c:#4AA8F0">${icon(s.sound ? 'sound' : 'soundOff')}</span><span class="grow"><b>Klänge</b><small>Tippen, Karten, Jubel</small></span>${sw(s.sound)}</button>
-    <button class="set-row" data-k="music" role="switch" aria-checked="${!!s.music}"><span class="set-ic" style="--c:#9B6DDE">${icon('music')}</span><span class="grow"><b>Musik</b><small>Leise Spieluhr im Hintergrund</small></span>${sw(s.music)}</button>
-    <button class="set-row" data-k="hints" role="switch" aria-checked="${!!s.hints}"><span class="set-ic" style="--c:#F7B500">${icon('hint')}</span><span class="grow"><b>Zughilfen</b><small>Zeigt, wo deine Karten passen</small></span>${sw(s.hints)}</button>
-    <div class="set-row static"><span class="set-ic" style="--c:#FF6F61">${icon('play')}</span><span class="grow"><b>Tempo</b><small>Wie schnell die Gegner ziehen</small></span>
-      <span class="speed">${[1, 1.5, 2].map((v) => `<button class="${+s.speed === v ? 'on' : ''}" data-v="${v}">${String(v).replace('.', ',')}×</button>`).join('')}</span></div>
+  const play = h(`<section><div class="list">
+    ${toggle('sound', s.sound, 'Klänge', 'Karten, Ketten, Jubel', s.sound ? 'sound' : 'soundOff')}
+    ${toggle('music', s.music, 'Musik', 'Leise Spieluhr im Hintergrund', 'music')}
+    ${toggle('hints', s.hints, 'Zughilfe', 'Karten, die passen, leuchten', 'hint')}
+    ${toggle('quick', s.quick, 'Mit einem Tipp spielen', 'Passt eine Karte nur an eine Stelle, fliegt sie sofort dorthin', 'footprint')}
+    <div class="li"><span class="set-ic">${icon('play')}</span><span class="grow"><b>Tempo</b></span><span class="speed">${[[1, 'Ruhig'], [1.5, 'Flott'], [2, 'Schnell']].map(([v, t]) => `<button class="${+s.speed === v ? 'on' : ''}" data-v="${v}">${t}</button>`).join('')}</span></div>
   </div></section>`);
   for (const b of $$('[data-k]', play))
     tap(b, () => {
@@ -156,11 +159,11 @@ screen('settings', (root) => {
       P.setSetting('speed', +b.dataset.v);
       for (const x of $$('.speed button', play)) x.classList.toggle('on', x === b);
     });
-  sc.appendChild(play);
+  pane.appendChild(play);
 
-  const help = h(`<section class="set-sec"><h3>Hilfe</h3><div class="set-list panel">
-    <button class="set-row" data-rules><span class="set-ic" style="--c:#3DBB78">${icon('book')}</span><span class="grow"><b>So wird gespielt</b><small>Alle Regeln in ${TUTORIAL.length} kleinen Schritten</small></span><span class="chev">${icon('back')}</span></button>
-    <button class="set-row" data-tut><span class="set-ic" style="--c:#FF9A5C">${icon('undo')}</span><span class="grow"><b>Tutorial nochmal zeigen</b><small>Beim nächsten Spiel erklärt Nuckel alles</small></span><span class="chev">${icon('back')}</span></button>
+  const help = h(`<section><h3 class="sub">Hilfe</h3><div class="list">
+    ${link('data-rules', 'So wird gespielt', 'Alle Regeln in Bildern', 'book')}
+    ${link('data-tut', 'Einführung wiederholen', 'Beim nächsten Spiel erklärt dir Nuckel alles', 'undo')}
   </div></section>`);
   tap($('[data-rules]', help), () => showRules());
   tap($('[data-tut]', help), () => {
@@ -168,15 +171,15 @@ screen('settings', (root) => {
     P.save();
     toast('Gemacht! Beim nächsten Spiel gibt’s die Einführung.');
   });
-  sc.appendChild(help);
+  pane.appendChild(help);
 
   const last = P.S.lastBackup ? new Date(P.S.lastBackup).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }) : null;
-  const data = h(`<section class="set-sec"><h3>Spielstand</h3><div class="set-list panel">
-    <button class="set-row" data-export><span class="set-ic" style="--c:#2FB7B0">${icon('gift')}</span><span class="grow"><b>Spielstand sichern</b><small class="bk-when">${last ? 'Zuletzt am ' + last : 'Noch nie gesichert'}</small></span><span class="chev">${icon('back')}</span></button>
-    <button class="set-row" data-import><span class="set-ic" style="--c:#5B7FE0">${icon('undo')}</span><span class="grow"><b>Spielstand laden</b><small>Aus einer gesicherten Datei</small></span><span class="chev">${icon('back')}</span></button>
-    <button class="set-row" data-copy><span class="set-ic" style="--c:#9B6DDE">${icon('cards')}</span><span class="grow"><b>Als Text kopieren</b><small>Zum Umziehen auf ein anderes Gerät oder eine neue Adresse</small></span><span class="chev">${icon('back')}</span></button>
-    <button class="set-row" data-paste><span class="set-ic" style="--c:#F7B500">${icon('book')}</span><span class="grow"><b>Aus Text laden</b><small>Kopierten Spielstand einfügen</small></span><span class="chev">${icon('back')}</span></button>
-    <button class="set-row danger" data-reset><span class="set-ic" style="--c:#FF6F61">${icon('close')}</span><span class="grow"><b>Fortschritt löschen</b><small>Alles auf Anfang</small></span><span class="chev">${icon('back')}</span></button>
+  const data = h(`<section><h3 class="sub">Spielstand</h3><div class="list">
+    ${link('data-export', 'Sichern', `<span class="bk-when">${last ? 'Zuletzt am ' + last : 'Noch nie gesichert'}</span>`, 'gift')}
+    ${link('data-import', 'Laden', 'Aus einer gesicherten Datei', 'home')}
+    ${link('data-copy', 'Als Text kopieren', 'Für den Umzug auf ein anderes Gerät', 'cards')}
+    ${link('data-paste', 'Aus Text laden', 'Kopierten Spielstand einfügen', 'swap')}
+    ${link('data-reset', 'Fortschritt löschen', 'Alles auf Anfang', 'close', 'danger')}
   </div><input type="file" accept=".json,application/json,text/plain" hidden></section>`);
   tap($('[data-export]', data), async () => {
     if (await backupSave()) $('.bk-when', data).textContent = 'Zuletzt heute';
@@ -203,7 +206,7 @@ screen('settings', (root) => {
       html: `<div class="imp-sum"><span>${dinoSVG({ ...(sv.avatar || {}), mood: 'happy' })}</span><div><b>Stufe ${sv.level || 1} · ${stars} Sterne</b><small>gesichert am ${esc(when)}</small></div></div><p>Dein jetziger Fortschritt wird dabei ersetzt.</p>`,
       buttons: [
         { label: 'Ja, laden', cls: 'primary', value: true },
-        { label: 'Abbrechen', value: false },
+        { label: 'Abbrechen', cls: 'ghost', value: false },
       ],
     });
     if (!ok) return;
@@ -227,7 +230,6 @@ screen('settings', (root) => {
     tryImport(text);
   });
   // Umzug als Text: funktioniert überall, auch wo Dateien nicht gehen
-  const TA = 'width:100%;height:120px;border:3px solid var(--ink);border-radius:14px;padding:10px;font:600 12px ui-monospace,monospace;background:#fff;color:var(--ink);-webkit-user-select:text;user-select:text;resize:none';
   tap($('[data-copy]', data), async () => {
     const text = P.exportSave();
     $('.bk-when', data).textContent = 'Zuletzt heute';
@@ -235,7 +237,7 @@ screen('settings', (root) => {
       await navigator.clipboard.writeText(text);
       toast('Kopiert! Füge den Text im neuen Spiel unter „Aus Text laden“ ein.', 3600);
     } catch (e) {
-      const m = modal({ title: 'Spielstand als Text', html: `<p>Halte den Text gedrückt, wähle „Alles auswählen“ und dann „Kopieren“.</p><textarea readonly style="${TA}"></textarea>`, buttons: [{ label: 'Fertig', cls: 'primary', value: true }] });
+      const m = modal({ title: 'Spielstand als Text', html: `<p>Halte den Text gedrückt, wähle „Alles auswählen“ und dann „Kopieren“.</p><textarea readonly></textarea>`, buttons: [{ label: 'Fertig', cls: 'primary', value: true }] });
       const ta = document.querySelector('#overlay .modal textarea');
       if (ta) {
         ta.value = text;
@@ -247,10 +249,10 @@ screen('settings', (root) => {
   tap($('[data-paste]', data), async () => {
     const m = modal({
       title: 'Aus Text laden',
-      html: `<p>Füge hier den kopierten Spielstand ein.</p><textarea style="${TA}" placeholder="Hier einfügen"></textarea>`,
+      html: `<p>Füge hier den kopierten Spielstand ein.</p><textarea placeholder="Hier einfügen"></textarea>`,
       buttons: [
         { label: 'Laden', cls: 'primary', value: true },
-        { label: 'Abbrechen', value: false },
+        { label: 'Abbrechen', cls: 'ghost', value: false },
       ],
       dismiss: false,
     });
@@ -262,9 +264,9 @@ screen('settings', (root) => {
       title: 'Alles löschen?',
       html: '<p>Sterne, Muscheln, Album und Erfolge sind dann weg. Vielleicht vorher sichern?</p>',
       buttons: [
-        { label: 'Erst sichern', cls: 'sky', value: 'save' },
-        { label: 'Weiter zum Löschen', cls: 'coral', value: 'go' },
-        { label: 'Abbrechen', value: false },
+        { label: 'Erst sichern', cls: 'primary', value: 'save' },
+        { label: 'Weiter zum Löschen', cls: 'danger', value: 'go' },
+        { label: 'Abbrechen', cls: 'ghost', value: false },
       ],
     });
     if (a === 'save') return backupSave();
@@ -273,7 +275,7 @@ screen('settings', (root) => {
       title: 'Ganz sicher?',
       html: '<p>Das kann man nicht rückgängig machen. Deine Dinos fangen dann wieder im Ei an.</p>',
       buttons: [
-        { label: 'Ja, alles löschen', cls: 'coral', value: true },
+        { label: 'Ja, alles löschen', cls: 'danger', value: true },
         { label: 'Nein, behalten', cls: 'primary', value: false },
       ],
     });
@@ -283,12 +285,7 @@ screen('settings', (root) => {
     toast('Alles frisch. Viel Spaß beim neuen Anfang!');
     go('home');
   });
-  sc.appendChild(data);
+  pane.appendChild(data);
 
-  sc.appendChild(
-    h(`<section class="set-sec about"><div class="panel about-p">
-      <span class="about-d">${dinoSVG({ ...P.S.avatar, mood: 'cheer' })}</span>
-      <div><b>Kaskade</b><p>Gemacht für Vera, mit ganz viel Liebe.</p><ul><li>${icon('check')} Keine Werbung</li><li>${icon('check')} Kein Tracking</li><li>${icon('check')} Alles bleibt auf diesem Gerät</li></ul></div>
-    </div></section>`),
-  );
+  pane.appendChild(h(`<p class="about">Gemacht für Vera, mit ganz viel Liebe.<br>Keine Werbung, alles bleibt auf diesem Handy.</p>`));
 });

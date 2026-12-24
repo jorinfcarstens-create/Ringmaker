@@ -1,4 +1,4 @@
-// Kaskade – Spieltisch und Ergebnis-Bildschirm.
+// Kaskade – Spieltisch.
 // Regeln kommen ausschließlich aus engine.js (legalMoves/applyMove/useTalisman).
 // Die Anzeige folgt einem eigenen "view"-Abbild, das Ereignis für Ereignis nachgeführt wird,
 // damit jede Animation genau den sichtbaren Zwischenstand zeigt. Nach jedem Zug wird es mit
@@ -7,7 +7,8 @@ import { h, $, $$, tap, screen, go, modal, esc, wait, haptic } from './ui.js';
 import * as P from './progress.js';
 import { newGame, applyMove, legalMoves, clone, useTalisman, COMET, top, runLen } from './engine.js';
 import { chooseMoves, hint } from './ai.js';
-import { dinoSVG, cardSVG, cardBackSVG, icon, DECKS, eggSVG } from './art.js';
+import { dinoSVG, cardSVG, cardBackSVG, icon, DECKS } from './art.js';
+import { scene, world } from './scene.js';
 import { sfx, setTheme, setSound, initAudio } from './audio.js';
 import { TUTORIAL, TALISMANS } from './data.js';
 
@@ -76,55 +77,50 @@ screen('game', (root, params = {}) => {
   let view = mkView(g);
 
   // ---------------------------------------------------------------- Gerüst
-  const tb = D.table;
+  const world0 = world(deck);
   root.classList.add('gt-root');
-  root.style.setProperty('--tbg', tb.bg);
-  root.style.setProperty('--felt', tb.felt);
-  root.style.setProperty('--acc', tb.accent);
-  root.style.setProperty('--tink', tb.ink);
-  const darkTable = isDark(tb.ink) === false; // helle Schrift = dunkler Tisch
-  root.classList.toggle('dark', darkTable);
-
+  root.style.setProperty('--deep', world0.deep);
+  root.style.setProperty('--glow', world0.glow);
   root.innerHTML = `
+  <div class="gt-scene"></div>
   <div class="gt">
-    <div class="gt-top">
-      <button class="iconbtn gt-menu" aria-label="Menü">${menuIcon()}</button>
-      <div class="gt-title"><b>${esc(match.title || 'Kaskade')}</b><span>gegen ${esc(opp.name)}</span></div>
-      ${tal ? `<button class="iconbtn gt-tal" aria-label="Talisman ${esc(tal.name)}">${icon(tal.icon)}</button>` : ''}
-      ${P.S.settings.hints !== false ? `<button class="iconbtn gt-hint" aria-label="Tipp">${icon('hint')}</button>` : ''}
-    </div>
     <div class="gt-opp">
-      <div class="opp-who"><div class="opp-face"></div><div class="opp-name">${esc(opp.name)}</div></div>
-      <div class="opp-stock" data-o="stock"></div>
-      <div class="opp-hand" data-o="hand"></div>
-      <div class="opp-discs"></div>
-      <div class="opp-bubble"></div>
+      <div class="opp-face"></div>
+      <div class="opp-side"><span class="opp-name">${esc(opp.name)}</span>
+      <button class="opp-cards" aria-label="Karten von ${esc(opp.name)} ansehen">
+        <span class="opp-stock" data-o="stock"></span>
+        <span class="opp-discs"></span>
+      </button></div>
+      <button class="round gt-menu" aria-label="Pause">${menuIcon()}</button>
     </div>
     <div class="gt-casc"></div>
-    <div class="gt-rail">
-      <div class="drawpile"></div>
-      <div class="turnlbl"></div>
-      <div class="chain"></div>
-    </div>
+    <div class="gt-rail"><div class="turnlbl"></div><div class="chain"></div></div>
     <div class="gt-mine">
-      <div class="stock-wrap"></div>
+      <div class="stock-col">
+        <div class="stock-wrap"></div>
+        <div class="tools">
+          ${tal ? `<button class="round gt-tal" aria-label="Talisman ${esc(tal.name)}">${icon(tal.icon)}</button>` : ''}
+          ${P.S.settings.hints !== false ? `<button class="round gt-hint" aria-label="Tipp">${icon('hint')}</button>` : ''}
+        </div>
+      </div>
       <div class="discs"></div>
     </div>
-    <div class="gt-handbg"></div>
     <div class="gt-hand"></div>
+    <div class="opp-bubble"></div>
     <div class="gt-prompt"></div>
     <div class="gt-fx"></div>
   </div>`;
   const gt = $('.gt', root);
   const fx = $('.gt-fx', root);
   const Z = {
+    scene: $('.gt-scene', root),
     face: $('.opp-face', root),
     bubble: $('.opp-bubble', root),
+    ocards: $('.opp-cards', root),
     ostock: $('.opp-stock', root),
-    ohand: $('.opp-hand', root),
     odiscs: $('.opp-discs', root),
     casc: $('.gt-casc', root),
-    draw: $('.drawpile', root),
+    rail: $('.gt-rail', root),
     turn: $('.turnlbl', root),
     chain: $('.chain', root),
     stock: $('.stock-wrap', root),
@@ -136,74 +132,62 @@ screen('game', (root, params = {}) => {
   };
 
   // ---------------------------------------------------------------- Maße
+  // Ein Raster für alles: Schatz und Ablagen teilen sich gleich breite Spalten, die Mitte ist
+  // etwas größer, die Hand am größten. Reicht die Höhe nicht, schrumpfen alle Reihen gemeinsam.
   let L = {};
   function layout() {
     const cs = getComputedStyle(gt);
     const W = gt.clientWidth;
-    const H = gt.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    const sat = parseFloat(cs.paddingTop), sab = parseFloat(cs.paddingBottom);
+    const H = gt.clientHeight - sat - sab;
     if (!W || !H) return;
     const n = cfg.cascades, Dn = cfg.discards;
-    const small = H < 640;
-    const topH = small ? 44 : 50;
-    const oppH = clamp(H * 0.135, 78, 112);
-    const railH = small ? 30 : 34;
-    let hcw = clamp(Math.min((W - 24) / 4.7, H * 0.105), 50, 96);
-    let handH = hcw * 1.4 + (small ? 16 : 24);
-    let ccw = clamp(Math.min((W - 16 - (n - 1) * 8) / n, H * 0.092, 80), 44, 96);
-    const cascMaxW = clamp((W - 16 - (n - 1) * 8) / n, 44, 96);
-    let cascPad = small ? 8 : 10;
-    let cascH = ccw * 1.4 + 26 + cascPad;
-    let avail = H - topH - oppH - railH - handH - cascH;
-    // Ablagen und Schatz: so viel Höhe, dass ein Fächer aus ~8 Karten lesbar bleibt
-    let scw = clamp(Math.min(W * 0.25, (avail - 44) / 1.4, H * 0.125), 54, 112);
-    const dcw = clamp(Math.min((W - 28 - scw - 14 - (Dn - 1) * 7) / Dn, (avail - 14) / 1.4 / 2.2, H * 0.095), 38, 86);
-    const dch = dcw * 1.4;
-    const mineNeed = Math.max(scw * 1.4 + 46, dch * 3.1 + 14);
-    let extra = avail - mineNeed;
-    if (extra > 0) {
-      // Überschuss: zuerst größere Handkarten, dann größere Kaskaden, Rest als Luft
-      const dh = Math.max(0, Math.min(extra * 0.45, (Math.min(96, (W - 24) / 4.4) - hcw) * 1.4));
-      hcw += dh / 1.4;
-      handH += dh;
-      extra -= dh;
-      const dc = Math.max(0, Math.min(extra * 0.4, (cascMaxW - ccw) * 1.4, (96 - ccw) * 1.4));
-      if (dc > 0) {
-        ccw += dc / 1.4;
-        cascH += dc;
-        extra -= dc;
-      }
-      const pad = Math.min(extra * 0.3, 18);
-      cascPad += pad;
-      cascH += pad;
-      extra -= pad;
+    const m = clamp(W * 0.034, 10, 20), gap = clamp(W * 0.02, 6, 12);
+    const col = Math.min((W - 2 * m - Dn * gap) / (Dn + 1), 92);
+    const cgap = n > 4 ? gap : gap * 1.5;
+    const cascW = Math.min((W - 2 * m - 20 - (n - 1) * cgap) / n, 104);
+    const handW = Math.min((W - 2 * m) / 4.55, 108);
+    // k: gemeinsamer Maßstab, damit unter dem Schatz noch ein lesbarer Fächer Platz hat
+    const rows = (k) => 100 * Math.max(k, 0.92) + (cascW * 1.4 + 20) * k + 36 + (handW * 1.4 + 22) * k;
+    let k = 1;
+    const fanNeed = () => Math.max(col * k * 1.4 * 2.25, col * k * 1.4 + 70);
+    while (k > 0.62 && H - rows(k) < fanNeed()) k -= 0.02;
+    const ccw = cascW * k, hcw = handW * k, dcw = col * Math.max(k, 0.86);
+    let spare = H - rows(k) - fanNeed();
+    const air = clamp(spare * 0.12, 0, 26);
+    const oppH = 100 * Math.max(k, 0.92) + air * 1.3;
+    const face = Math.min(clamp(66 + W * 0.045 + air, 70, 112), oppH - 6);
+    const cascH = ccw * 1.4 + 20;
+    const railH = 36 + air * 0.8;
+    const handH = hcw * 1.4 + 22 * k + air * 0.6;
+    const mineH = H - oppH - cascH - railH - handH;
+    const mcw = clamp((W - 2 * m - 48 - face * 0.9 - 14 - Dn * 4) / (Dn + 1.35), 24, Math.min(38 + air * 0.3, (oppH + Math.min(sat, 12) - 45) / 1.736));
+    const horizon = (sat + oppH * 0.74) / gt.clientHeight;
+    const same = L.W === W && L.H === H && L.sat === sat;
+    L = { W, H, sat, m, gap, oppH, railH, hcw, handH, ccw, cgap, cascH, mineH, scw: dcw, dcw, mcw, k, fanH: mineH - 6 };
+    const set = { m, gap, cgap, oppH, railH, handH, cascH, hcw, ccw, dcw, mcw, face };
+    for (const q in set) gt.style.setProperty('--' + q.toLowerCase(), set[q] + 'px');
+    gt.classList.toggle('tight', mineH < dcw * 1.4 + 150);
+    if (!same) {
+      const h = Math.round((400 * root.clientHeight) / root.clientWidth);
+      Z.scene.innerHTML = scene(deck, { horizon, zoom: clamp((h * horizon) / 190, 0.5, 1), h });
     }
-    const mineH = H - topH - oppH - railH - handH - cascH;
-    const ow = W - 12 - 58; // Platz neben dem Gegner-Dino
-    const mcw = clamp(Math.min((ow - 16 - (Dn + 2) * 6) / (Dn + 2.3), (oppH - 18) / 1.4 / 1.25), 22, 36);
-    L = { W, H, topH, oppH, railH, hcw, handH, ccw, cascH, mineH, scw, dcw, mcw, small, fanH: mineH - 14, oFanH: oppH - 14 };
-    gt.style.setProperty('--casc-pad', cascPad + 'px');
-    const s = gt.style;
-    s.setProperty('--top-h', topH + 'px');
-    s.setProperty('--opp-h', oppH + 'px');
-    s.setProperty('--rail-h', railH + 'px');
-    s.setProperty('--hand-h', handH + 'px');
-    s.setProperty('--casc-h', cascH + 'px');
-    s.setProperty('--hcw', hcw + 'px');
-    s.setProperty('--ccw', ccw + 'px');
-    s.setProperty('--scw', scw + 'px');
-    s.setProperty('--dcw', dcw + 'px');
-    s.setProperty('--mcw', mcw + 'px');
-    gt.classList.toggle('small', small);
   }
 
   // ---------------------------------------------------------------- Bausteine
-  const cardEl = (c, cls = '', attrs = '') => `<div class="card ${cls}" data-card="${c}" ${attrs}>${cardSVG(c, deck)}</div>`;
-  const colorOf = (c) => (c === COMET ? D.comet.core : D.colors[(c >> 4) & 3].main);
-  const mini = (c, cls = '', style = '') =>
-    c === COMET
-      ? `<div class="mini comet ${cls}" data-card="0" style="${style}"><span class="cs">${starIcon()}</span></div>`
-      : `<div class="mini ${cls}" data-card="${c}" style="--c:${D.colors[(c >> 4) & 3].main};${style}"><b>${V(c)}</b></div>`;
+  const cardEl = (c, cls = '', attrs = '', o) => `<div class="card ${cls}" data-card="${c}" ${attrs}>${cardSVG(c, deck, o)}</div>`;
+  const mini = (c, cls = '') => cardEl(c, 'mini ' + cls, '', { mini: 1 });
   const backEl = (cls = '') => `<div class="card back ${cls}">${cardBackSVG(match.back || deck)}</div>`;
+  // Der Nachziehstapel liegt nicht auf dem Tisch: Karten gleiten vom rechten Rand herein.
+  const deckRect = () => {
+    const b = root.getBoundingClientRect(), y = Z.rail.getBoundingClientRect();
+    return { left: b.right + 12, top: y.top - 10, width: L.dcw, height: L.dcw * 1.4 };
+  };
+  // Der Gegner spielt "aus den Pfoten": Startpunkt seiner Handkarten ist der Dino.
+  const pawRect = () => {
+    const r = Z.face.getBoundingClientRect();
+    return { left: r.left + r.width * 0.5, top: r.top + r.height * 0.45, width: L.mcw * 0.7, height: L.mcw * 0.98 };
+  };
 
   // ---------------------------------------------------------------- Zeichnen
   // Nur neu aufbauen, was sich wirklich geändert hat (spart auf dem iPhone viel Arbeit).
@@ -234,83 +218,54 @@ screen('game', (root, params = {}) => {
   function renderOpp() {
     const o = view.players[1];
     const n = o.stock.length;
-    setHTML(Z.ostock, n ? `<div class="ostack">${n > 1 ? '<i class="l1"></i>' : ''}${n > 2 ? '<i class="l2"></i>' : ''}${mini(top(o.stock), 'top big')}</div><div class="cnt">${n}</div>` : '<div class="mini empty big"></div>');
-    const hn = o.hand.length;
-    let backs = '';
-    const show = Math.min(hn, 6);
-    for (let i = 0; i < show; i++) backs += `<div class="oback" style="--i:${i - (show - 1) / 2}">${cardBackSVG(match.back || deck)}</div>`;
-    setHTML(Z.ohand, `<div class="ofan-h">${backs}</div>${hn ? `<div class="cnt sm">${hn}</div>` : ''}`);
-    const mh = L.mcw * 1.4;
+    setHTML(Z.ostock, n ? `${n > 1 ? '<i class="under"></i>' : ''}${mini(top(o.stock), 'top')}<b class="cnt">${n}</b>` : '<span class="hole"></span>');
     setHTML(Z.odiscs, o.discards
       .map((pile, d) => {
         const k = pile.length;
-        let step = k > 1 ? Math.min(mh * 0.42, (L.oFanH - mh) / (k - 1)) : 0;
-        let from = 0;
-        const minStep = Math.max(11, L.mcw * 0.4);
-        if (k > 1 && step < minStep) {
-          from = Math.max(0, k - Math.floor((L.oFanH - mh) / minStep) - 1);
-          step = minStep;
-        }
-        let html = '';
-        for (let j = from; j < k; j++) html += mini(pile[j], j === k - 1 ? 'top' : '', `top:${(j - from) * step}px`);
-        if (from) html += `<div class="more">+${from}</div>`;
-        return `<div class="ofan" data-o="disc:${d}">${k ? html : '<div class="mini empty"></div>'}</div>`;
+        return `<span class="ofan" data-o="disc:${d}" data-n="${k}"><span class="hole"></span>${k > 1 ? '<i class="under"></i>' : ''}${k ? mini(pile[k - 1], 'top') : ''}</span>`;
       })
       .join(''));
   }
 
   function renderCasc() {
-    const fl = cfg.farblauf;
     setHTML(Z.casc, view.cascades
       .map((c, i) => {
         const n = c.length;
-        const t = n ? c[n - 1] : -1;
-        let slot;
-        if (!n) slot = `<div class="empty-slot"><b>1</b><span>Start</span></div>`;
-        else slot = (n > 1 ? cardEl(c[n - 2], 'under') : '') + cardEl(t, 'ctop');
-        let pips = '';
-        void fl;
-        let prog = '';
-        for (let k = 1; k <= 12; k++) prog += `<i class="${k <= n ? 'on' : ''}"></i>`;
-        return `<div class="casc ${n === 11 ? 'last' : ''}" data-tgt="casc:${i}">
-          <div class="slot">${slot}${pips}</div>
-          <div class="need ${n ? '' : 'off'} ${n >= 12 ? 'full' : ''}">${n >= 12 ? '<b>voll!</b>' : `<span>→</span><b>${n + 1}</b>`}</div>
-          <div class="prog">${prog}</div>
-        </div>`;
+        // Ein Komet zeigt groß die Zahl, die er gerade vertritt.
+        const at = (k, cls) => cardEl(c[k], cls, '', c[k] === COMET ? { as: k + 1 } : undefined);
+        const slot = `<div class="ghost"><b>${n ? '' : '1'}</b></div>${n > 1 ? '<i class="under"></i>' : ''}${n ? at(n - 1, 'ctop') : ''}`;
+        return `<div class="casc" data-tgt="casc:${i}" data-need="${n + 1}"><div class="slot">${slot}</div></div>`;
       })
       .join(''));
   }
 
   function renderRail(lm) {
-    const dn = view.drawN;
-    setHTML(Z.draw, `<div class="dstack">${dn > 0 ? backEl('d1') + (dn > 1 ? backEl('d2') : '') : '<div class="dempty"></div>'}</div><span>${dn}</span>`);
-    if (view.winner !== -1) Z.turn.innerHTML = '';
-    else if (view.turn === 0) {
-      const canPass = lm.some((m) => m.t === 'pass');
-      Z.turn.innerHTML = canPass ? `<button class="btn small sun pass-btn">Passen</button>` : `<div class="tl me"><i></i>Du bist dran</div>`;
+    let html = '';
+    if (view.winner === -1) {
+      if (view.turn === 0) html = lm.some((m) => m.t === 'pass') ? `<button class="btn small primary pass-btn">Zug beenden</button>` : `<span class="tl me">Du bist dran</span>`;
+      else html = `<span class="tl them">${esc(opp.name)} überlegt<span class="dots"><i></i><i></i><i></i></span></span>`;
+    }
+    if (setHTML(Z.turn, html)) {
       const pb = $('.pass-btn', Z.turn);
       if (pb) tap(pb, () => userMove({ t: 'pass' }));
-    } else Z.turn.innerHTML = `<div class="tl them"><span class="tn">${esc(opp.name)} ist dran</span><span class="dots"><i></i><i></i><i></i></span></div>`;
+    }
     renderChain(false);
   }
   function renderChain(pop) {
     const c = view.chain;
-    const lvl = c >= 12 ? 4 : c >= 8 ? 3 : c >= 5 ? 2 : c >= 3 ? 1 : 0;
     const fl = cfg.farblauf;
-    const show = c >= 2 || (c >= 1 && fl > 1);
+    const lvl = c >= 12 ? 4 : c >= 8 ? 3 : c >= 5 ? 2 : 1;
+    const show = c >= 2;
     Z.chain.className = 'chain lv' + lvl + (show ? ' on' : '');
-    Z.chain.style.setProperty('--s', 1 + Math.min(c, 14) * 0.035);
-    // Lauf-Punkte: zeigen, wie nah die nächste Bonuskarte ist
+    Z.rail.classList.toggle('chained', show);
+    // Punkte: wie nah ist die nächste Bonuskarte?
     let lauf = '';
     if (show && fl > 1) {
       for (let k = 0; k < fl; k++) lauf += `<i class="${k < c % fl ? 'on' : ''}"></i>`;
-      lauf = `<em class="lauf" title="Lauf">${lauf}</em>`;
+      lauf = `<em class="lauf">${lauf}</em>`;
     }
-    Z.chain.innerHTML = show ? `<span>Kette</span><b>×${c}</b>${lauf}` : '';
-    if (pop && c >= 2) {
-      const a = Z.chain.animate([{ transform: 'scale(calc(var(--s) * 1.35))' }, { transform: 'scale(var(--s))' }], { duration: T(320), easing: 'cubic-bezier(.34,1.56,.64,1)' });
-      a.onfinish = () => {};
-    }
+    setHTML(Z.chain, show ? `<span>Kette</span><b>${c}</b>${lauf}` : '');
+    if (pop && show) Z.chain.animate([{ transform: 'scale(1.32)' }, { transform: 'none' }], { duration: T(340), easing: 'cubic-bezier(.34,1.56,.64,1)' });
   }
 
   function renderMine(playable) {
@@ -318,19 +273,18 @@ screen('game', (root, params = {}) => {
     const n = me.stock.length;
     setHTML(Z.stock, n
       ? `<div class="stock ${playable.has('stock') ? 'can' : ''}" data-src="stock">
-          <div class="halo"></div>
-          ${n > 2 ? '<i class="l2"></i>' : ''}${n > 1 ? '<i class="l1"></i>' : ''}
+          ${n > 1 ? '<i class="under"></i>' : ''}${n > 4 ? '<i class="under u2"></i>' : ''}
           ${cardEl(top(me.stock), 'top')}
-          <div class="cnt">${n}</div>
-        </div><div class="stock-lbl">Schatz</div>`
-      : `<div class="stock done"><div class="empty-slot"><b>★</b></div></div><div class="stock-lbl">Geschafft!</div>`);
+          <b class="cnt">${n}</b>
+        </div>`
+      : `<div class="stock done"><div class="hole"></div></div>`);
     const ch = L.dcw * 1.4;
     setHTML(Z.discs, me.discards
       .map((pile, d) => {
         const k = pile.length;
         // Lesbar bleiben: jede Karte zeigt mindestens ihre Eckzahl. Sehr lange Stapel fassen die ältesten zusammen.
-        const minStep = ch * 0.25;
-        let step = k > 1 ? Math.min(ch * 0.3, (L.fanH - ch) / (k - 1)) : 0;
+        const minStep = ch * 0.235;
+        let step = k > 1 ? Math.min(ch * 0.27, (L.fanH - ch) / (k - 1)) : 0;
         let from = 0, off = 0;
         if (k > 1 && step < minStep) {
           const fit = Math.max(2, Math.floor((L.fanH - ch - 16) / minStep) + 1);
@@ -339,32 +293,31 @@ screen('game', (root, params = {}) => {
           off = 16;
         }
         let html = from ? `<div class="pmore">+${from}</div>` : '';
-        for (let j = from; j < k; j++) html += cardEl(pile[j], j === k - 1 ? 'ptop' + (playable.has('disc:' + d) ? ' can' : '') : '', `style="top:${off + (j - from) * step}px"`);
-        return `<div class="pile" data-tgt="disc:${d}" ${k ? `data-src="disc:${d}"` : ''}><div class="pslot"><span>Ablage</span></div>${html}</div>`;
+        for (let j = from; j < k; j++) html += cardEl(pile[j], j === k - 1 ? 'ptop' + (playable.has('disc:' + d) ? ' can' : '') : '', `style="top:${off + (j - from) * step}px"`, j === k - 1 ? undefined : { strip: 1 });
+        return `<div class="pile" data-tgt="disc:${d}" ${k ? `data-src="disc:${d}"` : ''}><div class="hole"></div>${html}</div>`;
       })
       .join(''));
   }
 
   function handPos(n) {
-    const cw = L.hcw, W = L.W, ch = cw * 1.4;
+    const W = L.W;
+    // Viele Karten: lieber etwas schmaler als halb verdeckt
+    const cw = n > 5 ? Math.min(L.hcw, (W - 2 * L.m - 6) / (1 + (n - 1) * 0.7)) : L.hcw;
+    Z.hand.style.setProperty('--cw', cw + 'px');
     const mid = (n - 1) / 2;
-    const rs = n > 1 ? Math.min(2.6, 9 / n) : 0; // Grad je Karte
-    const edge = (mid * rs * Math.PI) / 180;
-    const side = Math.sin(edge) * ch * 1.1 + 2; // seitlicher Ausschlag durch die Drehung
-    const avail = W - 16 - side * 2;
-    const step = n > 1 ? Math.min(cw * 1.05, (avail - cw) / (n - 1)) : 0;
-    const total = cw + step * (n - 1);
-    const x0 = (W - total) / 2;
+    const rs = n > 1 ? Math.min(2, 7 / n) : 0; // Grad je Karte
+    const step = n > 1 ? Math.min(cw + 5, (W - 2 * L.m - 6 - cw) / (n - 1)) : 0;
+    const x0 = (W - cw - step * (n - 1)) / 2;
     return Array.from({ length: n }, (_, i) => {
       const d = i - mid;
-      return { x: x0 + i * step, r: d * rs, y: d * d * (n > 5 ? 0.6 : 1) };
+      return { x: x0 + i * step, r: d * rs, y: d * d * (n > 5 ? 0.9 : 1.5) };
     });
   }
   function renderHand(playable) {
     const hand = view.players[0].hand;
     const pos = handPos(hand.length);
     setHTML(Z.hand, hand
-      .map((c, i) => `<div class="hc ${playable.has('hand:' + i) ? 'can' : ''}" data-src="hand:${i}" style="left:${pos[i].x}px;--r:${pos[i].r}deg;--y:${pos[i].y}px;z-index:${i + 1}">${cardEl(c)}</div>`)
+      .map((c, i) => `<div class="hc ${playable.has('hand:' + i) ? 'can' : ''}" data-src="hand:${i}" style="left:${pos[i].x}px;--r:${pos[i].r}deg;--y:${pos[i].y}px;z-index:${i + 1}">${cardEl(c, '', '', hand.length > 5 ? { left: 1 } : undefined)}</div>`)
       .join(''));
   }
 
@@ -474,6 +427,8 @@ screen('game', (root, params = {}) => {
       return deselect();
     }
     if (src) {
+      const direct = P.S.settings.quick ? autoTarget(src) : null;
+      if (direct) return userMove(direct);
       if (movesFrom(src).length) select(src);
       else illegal(srcElByKey(src));
     }
@@ -488,7 +443,7 @@ screen('game', (root, params = {}) => {
   }
   function onDown(e) {
     if (e.button > 0 || pd) return;
-    if (e.target.closest('button, .coach, .peek, .gt-prompt')) return;
+    if (e.target.closest('button, .coach, .peek, .gt-prompt, .spy')) return;
     initAudio();
     const k = keysAt(e.target);
     pd = { id: e.pointerId, x: e.clientX, y: e.clientY, ...k, el: e.target, drag: null, t: performance.now() };
@@ -522,7 +477,7 @@ screen('game', (root, params = {}) => {
     if (!srcEl) return;
     const card = srcEl.classList.contains('card') ? srcEl : $('.card', srcEl);
     const r = card.getBoundingClientRect();
-    const b = root.getBoundingClientRect();
+    const b = gt.getBoundingClientRect();
     const el = document.createElement('div');
     el.className = 'drag-card';
     el.innerHTML = card.outerHTML;
@@ -590,7 +545,7 @@ screen('game', (root, params = {}) => {
 
   // ---------------------------------------------------------------- Flug-Animationen (FLIP)
   function rel(r) {
-    const b = root.getBoundingClientRect();
+    const b = gt.getBoundingClientRect();
     return { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height };
   }
   async function fly(html, from, toEl, { dur = 280, arc = 0.22, rot = 0, cls = '', toRect = null } = {}) {
@@ -733,7 +688,7 @@ screen('game', (root, params = {}) => {
       const pile = $(`.pile[data-tgt="disc:${i}"]`, Z.discs);
       return pile && $$('.card', pile).pop();
     }
-    if (from === 'hand') return $('.ofan-h', Z.ohand) || Z.ohand;
+    if (from === 'hand') return null;
     if (from === 'stock') return $('.mini.top', Z.ostock);
     const f = $(`.ofan[data-o="disc:${i}"]`, Z.odiscs);
     return f && $$('.mini', f).pop();
@@ -743,7 +698,7 @@ screen('game', (root, params = {}) => {
   async function evPlay(e, fromRect) {
     const pl = view.players[e.p];
     const sEl = srcEl(e.p, e.from, e.i);
-    const fr = fromRect || rectOf(sEl);
+    const fr = fromRect || rectOf(sEl) || pawRect();
     const before = e.p === 0 && e.from === 'hand' ? handRects() : null;
     if (e.from === 'stock') pl.stock.pop();
     else if (e.from === 'hand') pl.hand.splice(e.i, 1);
@@ -756,7 +711,7 @@ screen('game', (root, params = {}) => {
     if (e.card === COMET) sfx('comet');
     else if (e.from === 'stock') sfx('treasure');
     sfx('place', e.chain);
-    if (fr && tgt) await fly(cardSVGwrap(e.card), fr, tgt, { dur: e.from === 'stock' ? 320 : 270, rot: e.p === 0 ? -6 : 6 });
+    if (fr && tgt) await fly(cardSVGwrap(e.card, e.card === COMET ? { as: e.as } : undefined), fr, tgt, { dur: e.from === 'stock' ? 320 : 270, rot: e.p === 0 ? -6 : 6 });
     hop(tgt);
     if (e.p === 0) haptic(8);
     renderChain(true);
@@ -765,7 +720,7 @@ screen('game', (root, params = {}) => {
       mood('wow');
       const cr = Z.chain.getBoundingClientRect();
       confetti(cr, ['#F7B500', '#FF6F61', '#4AA8F0', '#9B6DDE', '#3DBB78'], 14 + e.chain, 0.7);
-      Z.chain.animate([{ transform: 'scale(calc(var(--s) * 1.8)) rotate(-8deg)' }, { transform: 'scale(var(--s))' }], { duration: T(500), easing: 'cubic-bezier(.34,1.56,.64,1)' });
+      Z.chain.animate([{ transform: 'scale(1.7) rotate(-6deg)' }, { transform: 'none' }], { duration: T(500), easing: 'cubic-bezier(.34,1.56,.64,1)' });
       if (e.chain >= 8) quote('bad', 0.8);
     }
     if (e.p === 1 && e.from === 'stock') {
@@ -776,7 +731,7 @@ screen('game', (root, params = {}) => {
       mood(e.chain >= 3 ? 'wow' : 'sad', 1400);
     }
   }
-  const cardSVGwrap = (c) => `<div class="card">${cardSVG(c, deck)}</div>`;
+  const cardSVGwrap = (c, o) => `<div class="card">${cardSVG(c, deck, o)}</div>`;
 
   async function evComplete(e) {
     const casc = $(`.casc[data-tgt="casc:${e.to}"]`, Z.casc);
@@ -785,7 +740,7 @@ screen('game', (root, params = {}) => {
     sfx('cascade');
     if (slot) {
       const r = slot.getBoundingClientRect();
-      confetti(r, [color, color, '#FFFFFF', D.table.accent, '#FFD84A'], 34, 1.1);
+      confetti(r, [color, color, '#FFFFFF', world0.glow, '#FFD84A'], 34, 1.1);
       stampede(rel(r).y + r.height * 0.25, color);
       await devHold('complete');
       const a = slot.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-10px) scale(1.18)', opacity: 1, offset: 0.3 }, { transform: 'translateY(-36px) scale(.6) rotate(8deg)', opacity: 0 }], { duration: T(460), easing: 'ease-in' });
@@ -822,8 +777,7 @@ screen('game', (root, params = {}) => {
   }
   async function evDraw(e) {
     const pl = view.players[e.p];
-    const dr = $('.dstack', Z.draw);
-    const from = rectOf(dr && dr.lastElementChild) || rectOf(Z.draw);
+    const from = deckRect();
     view.drawN -= e.cards.length;
     if (e.p === 0) {
       const before = handRects();
@@ -847,23 +801,23 @@ screen('game', (root, params = {}) => {
     } else {
       pl.hand.push(...e.cards);
       render();
-      const to = $('.ofan-h', Z.ohand);
+      const to = pawRect();
       const n = Math.min(3, e.cards.length);
       const jobs = [];
-      for (let j = 0; j < n; j++) jobs.push(wait(T(j * 60)).then(() => alive && fly(backEl(), from, null, { dur: 220, toRect: to.getBoundingClientRect(), arc: 0.1 })));
+      for (let j = 0; j < n; j++) jobs.push(wait(T(j * 60)).then(() => alive && fly(backEl(), from, null, { dur: 260, toRect: to, arc: 0.1 })));
       await Promise.all(jobs);
     }
   }
   async function evDiscard(e, fromRect) {
     const pl = view.players[e.p];
     const sEl = srcEl(e.p, 'hand', e.i);
-    const fr = fromRect || rectOf(sEl);
+    const fr = fromRect || rectOf(sEl) || pawRect();
     const before = e.p === 0 ? handRects() : null;
     pl.hand.splice(e.i, 1);
     pl.discards[e.to].push(e.card);
     render();
     if (before) flipHand(before, (k) => (k < e.i ? k : k + 1));
-    const tgt = e.p === 0 ? $$(`.pile[data-tgt="disc:${e.to}"] .card`, Z.discs).pop() : $$(`.ofan[data-o="disc:${e.to}"] .mini`, Z.odiscs).pop();
+    const tgt = e.p === 0 ? $$(`.pile[data-tgt="disc:${e.to}"] .card`, Z.discs).pop() : $(`.ofan[data-o="disc:${e.to}"] .mini`, Z.odiscs);
     sfx('discard');
     if (fr && tgt) await fly(e.p === 0 ? cardSVGwrap(e.card) : mini(e.card), fr, tgt, { dur: 260, rot: e.p === 0 ? 8 : -8 });
     hop(tgt);
@@ -940,14 +894,14 @@ screen('game', (root, params = {}) => {
         case 'wind': {
           const pl = view.players[e.p];
           const els = $$('.hc .card', Z.hand);
-          const to = $('.dstack', Z.draw) || Z.draw;
+          const to = deckRect();
           sfx('comet');
           await Promise.all(
             els.map(async (x, j) => {
               await wait(T(j * 45));
               const r = x.getBoundingClientRect();
               x.style.visibility = 'hidden';
-              await fly(backEl(), r, null, { dur: 260, toRect: to.getBoundingClientRect(), rot: 20 });
+              await fly(backEl(), r, null, { dur: 260, toRect: to, rot: 20 });
             })
           );
           view.recycleN += pl.hand.length;
@@ -1338,6 +1292,17 @@ screen('game', (root, params = {}) => {
     el.addEventListener('pointerdown', close);
     later(close, 5200);
   }
+  // Alle offenen Karten des Gegners, gefächert (auf dem Tisch liegt nur die jeweils oberste).
+  function spy() {
+    const o = g.players[1];
+    const el = h(`<div class="spy"><p>Ablagen von ${esc(opp.name)}</p><div class="spy-row">${o.discards
+      .map((d) => `<div class="spy-col">${d.length ? d.slice(-9).map((c, i, a) => `<div class="card" style="--i:${i}">${cardSVG(c, deck, i === a.length - 1 ? { mini: 1 } : { strip: 1 })}</div>`).join('') : '<span class="hole"></span>'}</div>`)
+      .join('')}</div></div>`);
+    $$('.spy', fx).forEach((x) => x.remove());
+    fx.appendChild(el);
+    const close = () => el.remove();
+    setTimeout(() => window.addEventListener('pointerdown', close, { once: true }), 0);
+  }
   function toastIn(text, ms = 2000) {
     const t = h(`<div class="gt-toast">${esc(text)}</div>`);
     fx.appendChild(t);
@@ -1358,26 +1323,35 @@ screen('game', (root, params = {}) => {
     }
   }
   async function menu() {
-    const rules = `<p class="rules">Leere als Erste deinen <b>Schatzstapel</b>. Auf die Kaskaden in der Mitte kommt immer die nächste Zahl, von 1 bis 12. <b>Kometen</b> passen überall. Legst du eine Handkarte auf eine deiner Ablagen, endet dein Zug.${cfg.farblauf ? ` Jede ${cfg.farblauf === 2 ? 'zweite' : cfg.farblauf === 3 ? 'dritte' : cfg.farblauf + '.'} Karte in einem Zug bringt eine Bonuskarte (Lauf).` : ''}</p>
-      <p class="rules-cfg">${cfg.cascades} Kaskaden · ${cfg.hand} Handkarten · ${cfg.discards} Ablagen · Schatz&nbsp;${cfg.stocks ? cfg.stocks[0] : cfg.stock}</p>
-      ${match.note ? `<p class="rules-note">${esc(match.note)}</p>` : ''}`;
+    const special = match.note ? `<p class="rules-note">${icon('info')}<span>${esc(match.note.trim())}</span></p>` : '';
     const v = await modal({
       title: 'Pause',
-      html: rules,
+      html: `<p>${esc(match.title || 'Freies Spiel')} gegen ${esc(opp.name)}</p>${special}`,
       buttons: [
         { label: 'Weiterspielen', cls: 'primary', value: 'resume' },
+        { label: 'Regeln ansehen', value: 'rules' },
         { label: P.S.settings.sound ? 'Ton ausschalten' : 'Ton einschalten', value: 'sound' },
-        { label: 'Aufgeben', cls: 'coral', value: 'quit' },
+        { label: 'Später weiterspielen', value: 'later' },
+        { label: 'Partie aufgeben', cls: 'ghost danger', value: 'quit' },
       ],
     });
     if (!alive) return;
+    if (v === 'rules') {
+      await modal({
+        title: 'So geht’s',
+        html: `<ul class="rules"><li>Leere als Erste deinen <b>Schatz</b>, den Stapel mit der Zahl dran.</li><li>In der Mitte geht es immer der Reihe nach von 1 bis 12.</li><li>Ein <b>Komet</b> passt auf jede Zahl.</li><li>Legst du eine Handkarte auf eine deiner Ablagen, ist dein Zug vorbei.</li>${cfg.farblauf ? `<li>Jede ${cfg.farblauf}. Karte in einem Zug schenkt dir eine <b>Bonuskarte</b>.</li>` : ''}</ul>`,
+        buttons: [{ label: 'Alles klar', cls: 'primary', value: true }],
+      });
+      return alive && menu();
+    }
     if (v === 'sound') {
       P.setSetting('sound', !P.S.settings.sound);
       setSound(P.S.settings.sound);
       return menu();
     }
+    if (v === 'later') return go('home');
     if (v === 'quit') {
-      const ok = await modal({ title: 'Wirklich aufgeben?', html: '<p>Die Partie zählt dann als verloren.</p>', buttons: [{ label: 'Ja, aufgeben', cls: 'coral', value: true }, { label: 'Weiterspielen', cls: 'primary', value: false }] });
+      const ok = await modal({ title: 'Wirklich aufgeben?', html: '<p>Die Partie zählt dann als verloren.</p>', buttons: [{ label: 'Weiterspielen', cls: 'primary', value: false }, { label: 'Ja, aufgeben', cls: 'ghost danger', value: true }] });
       if (ok && alive && !ended) {
         g.winner = 1;
         endMatch(true);
@@ -1424,7 +1398,7 @@ screen('game', (root, params = {}) => {
       closeCoach();
       const f = focusEl(step.focus);
       const fr = f ? f.getBoundingClientRect() : null;
-      const b = root.getBoundingClientRect();
+      const b = gt.getBoundingClientRect();
       const spot = h(`<div class="spot ${blocking ? 'dim' : ''}"></div>`);
       if (fr) {
         const pad = 10;
@@ -1504,7 +1478,7 @@ screen('game', (root, params = {}) => {
   if (Z.tal) tap(Z.tal, onTalisman, null);
   if (Z.hint) tap(Z.hint, doHint);
   tap($('.gt-menu', root), openMenu);
-  Z.tal && (Z.tal.title = tal.name);
+  tap(Z.ocards, spy);
 
   const ro = new ResizeObserver(() => {
     const w = L.W, hh = L.H;
@@ -1572,297 +1546,4 @@ screen('game', (root, params = {}) => {
   };
 });
 
-function isDark(hex) {
-  const n = parseInt(String(hex).replace('#', ''), 16);
-  const r = (n >> 16) & 255, gg = (n >> 8) & 255, b = n & 255;
-  return 0.299 * r + 0.587 * gg + 0.114 * b < 140;
-}
 const menuIcon = () => `<svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg>`;
-const starIcon = () => `<svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17.1 6.1 20.3l1.3-6.5L2.5 9.3l6.6-.8Z" fill="#FFD84A" stroke="#2B3A2E" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
-
-// ====================================================================== Ergebnis
-screen('result', (root, { match, res, g } = {}) => {
-  if (!match || !res) {
-    go('home');
-    return;
-  }
-  let alive = true;
-  const timers = [];
-  const won = res.won;
-  const opp = match.opp;
-  const me = g.players[0], op = g.players[1];
-  const goals = match.goals || { chain: 6, lead: 4 };
-  const mask = res.starMask || 0;
-  const newMask = res.newMask || 0;
-  const quote = won ? pick(opp.quotes && opp.quotes.lose) : pick(opp.quotes && opp.quotes.win);
-  const sub = won
-    ? op.stock.length
-      ? `${opp.name} hatte noch ${op.stock.length} ${op.stock.length === 1 ? 'Karte' : 'Karten'} im Schatz.`
-      : 'Was für ein Spiel!'
-    : g.players[0].stock.length
-      ? `Nur noch ${me.stock.length} ${me.stock.length === 1 ? 'Karte' : 'Karten'} bis zum Sieg. Beim nächsten Mal!`
-      : 'Beim nächsten Mal klappt es!';
-  const levelAfter = P.S.level, xpAfter = P.S.xp;
-  const ups = res.levelUps || [];
-  const levelBefore = levelAfter - ups.length;
-  let xpBefore = xpAfter - (res.xp || 0);
-  for (let l = levelBefore; l < levelAfter; l++) xpBefore += P.xpNeed(l);
-  xpBefore = Math.max(0, xpBefore);
-  const albums = [...(res.album || []), ...ups.filter((u) => u.album).map((u) => u.album)];
-  // Erfolge mit mehreren Stufen auf einmal zusammenfassen
-  const achs = [];
-  for (const a of res.achievements || []) {
-    const x = achs.find((y) => y.ach.id === a.ach.id);
-    if (x) {
-      x.tier = Math.max(x.tier, a.tier);
-      x.shells += a.shells;
-    } else achs.push({ ...a });
-  }
-  const achShells = achs.reduce((n, a) => n + a.shells, 0);
-  const starLbl = ['Sieg', `Kette ab ${goals.chain}`, `Mit ${goals.lead}+ Karten Vorsprung`];
-  const deckName = (id) => (DECKS[id] ? DECKS[id].name : id);
-  const rar = (n) => '★'.repeat(n) + '<i>' + '★'.repeat(Math.max(0, 3 - n)) + '</i>';
-
-  root.classList.add('rs-root');
-  root.innerHTML = `
-  <div class="rs ${won ? 'won' : 'lost'}">
-    <div class="rs-fx"></div>
-    <div class="rs-body">
-      <div class="rs-head">
-        <div class="rs-rays"></div>
-        <div class="rs-hero">${dinoSVG({ ...P.S.avatar, mood: won ? 'cheer' : 'happy' })}</div>
-        <h1>${won ? 'Gewonnen!' : 'Knapp daneben'}</h1>
-        <p class="rs-sub">${esc(sub)}</p>
-        ${quote ? `<div class="rs-quote"><div class="qf">${dinoSVG({ species: opp.species, color: opp.color, accessory: opp.accessory, mood: won ? 'happy' : 'smug' })}</div><p>„${esc(quote)}“<small>${esc(opp.name)}</small></p></div>` : ''}
-      </div>
-      ${
-        won
-          ? `<div class="rs-stars">${[0, 1, 2]
-              .map((i) => `<div class="rs-star ${mask & (1 << i) ? 'got' : 'miss'} ${newMask & (1 << i) ? 'new' : ''}" data-i="${i}"><div class="st">${icon('starEmpty')}<span class="full">${icon('star')}</span></div><span class="lb">${esc(starLbl[i])}</span></div>`)
-              .join('')}</div>`
-          : ''
-      }
-      <div class="rs-card rs-shells">
-        <div class="rows">
-        ${(res.shells || []).map((s) => `<div class="srow"><span>${esc(s.label)}</span><b>+${s.n}</b></div>`).join('')}
-        ${achShells ? `<div class="srow"><span>${achs.length === 1 ? 'Erfolg' : achs.length + ' Erfolge'}</span><b>+${achShells}</b></div>` : ''}
-        </div>
-        <div class="stot"><span class="si">${icon('shell')}</span><span>Muscheln</span><b class="tot">+0</b></div>
-      </div>
-      <div class="rs-card rs-xp">
-        <div class="xl"><b class="lvl">Stufe ${levelBefore}</b><span class="xpn">+${res.xp || 0} EP</span></div>
-        <div class="bar"><i style="width:${(xpBefore / P.xpNeed(levelBefore)) * 100}%"></i></div>
-        <div class="lvup"></div>
-      </div>
-      ${
-        albums.length
-          ? `<div class="rs-album">${albums
-              .map(
-                (a) => `<div class="alb">
-          <div class="flip"><div class="fr">${eggSVG({ color: a.entry.deck === 'museum' ? '#E8D2A8' : '#BFE7C8', cracked: 1 })}</div>
-          <div class="bk">${dinoSVG({ species: a.entry.species, color: a.entry.color, accessory: a.entry.accessory, mood: 'happy', skeleton: a.entry.deck === 'museum' })}</div></div>
-          <div class="an"><small>${a.isNew ? 'Neu im Album' : 'Schon im Album'}</small><b>${esc(a.entry.name)}</b><span class="rar">${rar(a.entry.rarity)}</span>${a.isNew ? '<em class="new">Neu!</em>' : `<em class="dup">+${a.shells} ${icon('shell')}</em>`}</div></div>`
-              )
-              .join('')}</div>`
-          : ''
-      }
-      <div class="rs-badges">
-        ${achs.map((a) => `<div class="badge ach"><span class="bi">${icon(a.ach.icon || 'trophy')}</span><span><small>Erfolg · Stufe ${a.tier}</small><b>${esc(a.ach.name)}</b></span></div>`).join('')}
-        ${(res.unlocks || []).map((u) => `<div class="badge unl"><span class="bi">${icon(u.type === 'tower' ? 'tower' : u.type === 'deck' ? 'cards' : 'map')}</span><span><small>${u.type === 'region' ? 'Neue Region' : u.type === 'deck' ? 'Neues Kartendeck' : 'Neu geöffnet'}</small><b>${esc(u.type === 'region' ? u.name : u.type === 'deck' ? deckName(u.id) : 'Sternenturm')}</b></span></div>`).join('')}
-        ${res.medalUp ? `<div class="badge med"><span class="bi">${icon('medal')}</span><span><small>Medaille gegen ${esc(opp.name)}</small><b>${['', 'Bronze', 'Silber', 'Gold'][res.medalUp]}</b></span></div>` : ''}
-      </div>
-    </div>
-    <div class="rs-btns">
-      ${match.kind !== 'daily' ? `<button class="btn rs-again">Nochmal</button>` : ''}
-      <button class="btn primary rs-next">Weiter</button>
-    </div>
-  </div>`;
-  const R = (s) => $(s, root);
-  const fxl = R('.rs-fx');
-  const body = R('.rs-body');
-  const reveal = (el) => {
-    if (!el || !body) return;
-    const br = body.getBoundingClientRect(), r = el.getBoundingClientRect();
-    if (r.bottom > br.bottom - 4) body.scrollTo({ top: body.scrollTop + (r.bottom - br.bottom) + 12, behavior: instant ? 'auto' : 'smooth' });
-  };
-
-  const next = () => {
-    if (match.kind === 'journey') {
-      const o = P.oppById(match.id);
-      go('map', { region: o ? o.region : undefined });
-    } else go('home');
-  };
-  tap(R('.rs-next'), next);
-  if (R('.rs-again')) tap(R('.rs-again'), () => go('prematch', { kind: match.kind, id: match.id }));
-
-  // ---- Ablauf
-  const steps = [];
-  const at = (ms, fn) => steps.push({ ms, fn, done: false });
-  let instant = false;
-  const snd = (n, a) => !instant && sfx(n, a);
-
-  function burst(el, colors, n = 24, power = 1) {
-    if (instant || !el) return;
-    const b = root.getBoundingClientRect(), r = el.getBoundingClientRect();
-    const cx = r.left - b.left + r.width / 2, cy = r.top - b.top + r.height / 2;
-    for (let i = 0; i < n; i++) {
-      const c = document.createElement('i');
-      c.className = 'conf' + (i % 3 ? '' : ' round');
-      c.style.cssText = `left:${cx}px;top:${cy}px;background:${colors[i % colors.length]}`;
-      fxl.appendChild(c);
-      const a = Math.random() * Math.PI * 2, d = (50 + Math.random() * 110) * power;
-      const an = c.animate(
-        [
-          { transform: 'translate(-50%,-50%) scale(.3)', opacity: 1 },
-          { transform: `translate(calc(-50% + ${Math.cos(a) * d}px), calc(-50% + ${Math.sin(a) * d - 30}px)) rotate(${Math.random() * 600}deg)`, opacity: 1, offset: 0.6 },
-          { transform: `translate(calc(-50% + ${Math.cos(a) * d * 1.1}px), calc(-50% + ${Math.sin(a) * d + 80}px)) rotate(${Math.random() * 800}deg)`, opacity: 0 },
-        ],
-        { duration: 1000 + Math.random() * 600, easing: 'cubic-bezier(.2,.8,.4,1)' }
-      );
-      done(an, 1700).then(() => c.remove());
-    }
-  }
-
-  at(0, () => {
-    R('.rs').classList.add('in');
-    snd(won ? 'win' : 'lose');
-    if (won) burst(R('.rs-hero'), ['#F7B500', '#FF6F61', '#4AA8F0', '#9B6DDE', '#3DBB78'], 40, 1.4);
-  });
-  let t = 650;
-  if (won) {
-    [0, 1, 2].forEach((i) => {
-      at(t, () => {
-        const s = $(`.rs-star[data-i="${i}"]`, root);
-        s.classList.add('show');
-        if (mask & (1 << i)) {
-          snd('star', i + 1);
-          burst(s, ['#F7B500', '#FFD84A', '#fff'], 12, 0.6);
-        }
-      });
-      t += 380;
-    });
-  }
-  const rows = $$('.rs-shells .srow', root);
-  const totalN = res.shellsTotal || 0;
-  at(t, () => {
-    R('.rs-shells').classList.add('show');
-    reveal(R('.rs-shells'));
-  });
-  t += 200;
-  let acc = 0;
-  let countTok = 0;
-  rows.forEach((row, i) => {
-    const n = +row.querySelector('b').textContent.replace('+', '') || 0;
-    at(t, () => {
-      row.classList.add('show');
-      acc += n;
-      countTo(R('.tot'), acc - n, acc, instant ? 0 : 260, ++countTok, () => countTok);
-      snd('coin');
-    });
-    t += 190;
-  });
-  at(t, () => {
-    countTok++;
-    R('.tot').textContent = '+' + totalN;
-    R('.stot').classList.add('pop');
-  });
-  t += 250;
-  at(t, () => {
-    R('.rs-xp').classList.add('show');
-    reveal(R('.rs-xp'));
-    const bar = R('.rs-xp .bar > i');
-    if (!ups.length) {
-      bar.style.width = (xpAfter / P.xpNeed(levelAfter)) * 100 + '%';
-    } else {
-      bar.style.width = '100%';
-      const up = ups[ups.length - 1];
-      const doUp = () => {
-        if (!alive) return;
-        R('.rs-xp .lvl').textContent = 'Stufe ' + levelAfter;
-        bar.style.transition = 'none';
-        bar.style.width = '0%';
-        void bar.offsetWidth;
-        bar.style.transition = '';
-        bar.style.width = (xpAfter / P.xpNeed(levelAfter)) * 100 + '%';
-        R('.lvup').innerHTML = `<div class="lv"><b>Neue Stufe ${levelAfter}!</b>${up.title ? `<span>Titel: ${esc(up.title)}</span>` : ''}<em>+${ups.reduce((a, u) => a + u.shells, 0)}</em></div>`;
-        reveal(R('.rs-xp'));
-        R('.rs-xp').classList.add('up');
-        snd('level');
-        burst(R('.rs-xp'), ['#9B6DDE', '#F7B500', '#fff'], 20, 0.8);
-      };
-      if (instant) doUp();
-      else timers.push(setTimeout(doUp, 650));
-    }
-  });
-  t += ups.length ? 1100 : 600;
-  $$('.alb', root).forEach((a, i) => {
-    at(t, () => {
-      a.classList.add('show');
-      reveal(a);
-      snd('pick');
-    });
-    at(t + 450, () => {
-      a.classList.add('open');
-      snd(albums[i].isNew ? 'unlock' : 'coin');
-      burst(a, ['#F7B500', '#FFD84A', '#9B6DDE', '#fff'], albums[i].isNew ? 22 : 8, 0.7);
-    });
-    t += 700;
-  });
-  $$('.badge', root).forEach((b) => {
-    at(t, () => {
-      b.classList.add('show');
-      reveal(b);
-      snd('unlock');
-    });
-    t += 260;
-  });
-  at(t, () => R('.rs-btns').classList.add('show'));
-  // Knöpfe sind nach kurzer Zeit immer da, auch wenn der Ablauf noch läuft
-  timers.push(setTimeout(() => alive && R('.rs-btns').classList.add('show'), 900));
-
-  const start = performance.now();
-  for (const s of steps)
-    timers.push(
-      setTimeout(() => {
-        if (!alive || s.done) return;
-        s.done = true;
-        s.fn();
-      }, s.ms)
-    );
-  function skipAll() {
-    if (instant) return;
-    instant = true;
-    for (const s of steps)
-      if (!s.done) {
-        s.done = true;
-        s.fn();
-      }
-    R('.rs').classList.add('instant');
-  }
-  root.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button')) return;
-    if (performance.now() - start > 150) skipAll();
-  });
-  window.__kaskadeResult = { res, skip: skipAll };
-  return () => {
-    alive = false;
-    timers.forEach(clearTimeout);
-  };
-});
-
-function countTo(el, from, to, ms, tok, cur) {
-  if (!el) return;
-  if (!ms) {
-    el.textContent = '+' + to;
-    return;
-  }
-  const t0 = performance.now();
-  const step = (now) => {
-    const k = Math.min(1, (now - t0) / ms);
-    if (cur() !== tok) return;
-    el.textContent = '+' + Math.round(from + (to - from) * k);
-    if (k < 1 && el.isConnected) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-}
-
