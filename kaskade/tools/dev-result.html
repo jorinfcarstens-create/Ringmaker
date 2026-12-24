@@ -1,17 +1,17 @@
 <!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="stylesheet" href="../css/base.css"><link rel="stylesheet" href="../css/game.css"></head>
-<body><div id="app"></div><div id="overlay"></div>
+<link rel="stylesheet" href="../css/base.css"><link rel="stylesheet" href="../css/screens.css"><link rel="stylesheet" href="../css/game.css"></head>
+<body><div id="app"></div><div id="overlay"></div><div id="sat"></div>
 <script type="module">
 // Ergebnis-Bildschirm mit erfundenem, reichhaltigem Ergebnis (Stufenaufstieg, 2 Album-Funde, Erfolge, Freischaltungen).
 import { screen, go, h } from '../js/ui.js';
 import * as P from '../js/progress.js';
 import { ALBUM, ACHIEVEMENTS } from '../js/data.js';
 import { newGame } from '../js/engine.js';
-import '../js/game.js';
+import '../js/screens.js';
 const q = new URLSearchParams(location.search);
 P.load();
-['home', 'map', 'prematch'].forEach((id) => screen(id, (r) => r.appendChild(h(`<div style="padding:30px"><h1>Stub: ${id}</h1></div>`))));
+['game'].forEach((id) => screen(id, (r) => r.appendChild(h(`<div style="padding:30px"><h1>Stub: ${id}</h1></div>`))));
 const match = P.matchConfig('free', 2); match.kind = q.get('kind') || 'journey'; match.id = 'funka';
 const g = newGame(match.rules, 3); const won = q.get('won') !== '0';
 g.winner = won ? 0 : 1; g.players[0].stock = won ? [] : [1, 2, 3]; g.players[1].stock = [1, 2, 3, 4, 5];

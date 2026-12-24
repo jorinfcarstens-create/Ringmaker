@@ -1,14 +1,15 @@
 // Kaskade – Vektor-Kunst. Alles als SVG-Strings aus Code, ohne externe Assets.
 // Rein: kein DOM-Zugriff, nur String-Rückgaben, Ergebnisse werden gecacht.
-// Hausstil: Sticker-Look, flache Flächen, dunkle Tinte (#2B3A2E), runde Augen, Bäckchen.
+// Hausstil: weiche Knet-Figuren. Jede Form bekommt einen Verlauf (Licht von oben) und einen feinen Rand
+// in ihrer eigenen dunklen Farbe statt schwarzer Umrisse. Runde Augen, Bäckchen.
 
-export const INK = '#2B3A2E';
+export const INK = '#2B2440';
 export const CREAM = '#FFF6E5';
 export const PALETTE = {
   cream: CREAM, ink: INK, fern: '#3DBB78', coral: '#FF6F61', sky: '#4AA8F0',
   sun: '#F7B500', plum: '#9B6DDE', white: '#FFFFFF',
 };
-export const FONT = `ui-rounded, &quot;SF Pro Rounded&quot;, &quot;Arial Rounded MT Bold&quot;, &quot;Nunito&quot;, system-ui, sans-serif`;
+export const FONT = `Fredoka, ui-rounded, &quot;SF Pro Rounded&quot;, system-ui, sans-serif`;
 
 export const SPECIES = ['rex', 'tri', 'stego', 'bronto', 'ptero', 'raptor', 'anky', 'plesio', 'para', 'spino', 'dimetro', 'pachy'];
 export const MOODS = ['happy', 'think', 'sad', 'cheer', 'wow', 'smug', 'sleep'];
@@ -42,6 +43,19 @@ export const mix = (a, b, t) => {
 };
 export const lighten = (c, t) => mix(c, '#FFFFFF', t);
 export const darken = (c, t) => mix(c, INK, t);
+// Abdunkeln ohne Vergrauen: Helligkeit runter, Sättigung rauf, Farbton leicht zu Violett.
+export const shade = (c, t) => {
+  const [r, g, b] = hexRgb(c).map((v) => v / 255);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let l = (mx + mn) / 2, s = d ? d / (1 - Math.abs(2 * l - 1) || 1) : 0, hh = 0;
+  if (d) hh = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  hh = (hh + (hh > 1.2 && hh < 4 ? 0.22 : -0.3) * t + 6) % 6;
+  l *= 1 - t;
+  s = Math.min(1, s * (1 - t * 0.22));
+  const C = (1 - Math.abs(2 * l - 1)) * s, X = C * (1 - Math.abs((hh % 2) - 1)), m = l - C / 2;
+  const q = [[C, X, 0], [X, C, 0], [0, C, X], [0, X, C], [X, 0, C], [C, 0, X]][Math.floor(hh) % 6];
+  return rgbHex(q.map((v) => (v + m) * 255));
+};
 
 // ---------------- Primitive (erben Stroke von der Gruppe) ----------------
 const R = (n) => Math.round(n * 10) / 10;
@@ -51,7 +65,7 @@ const ci = (cx, cy, r, f, x = '') => `<circle cx="${R(cx)}" cy="${R(cy)}" r="${R
 const pa = (d, f, x = '') => `<path d="${d}" fill="${f}"${x}/>`;
 const rot = (a, x, y) => ` transform="rotate(${a} ${x} ${y})"`;
 const sw = (w) => ` stroke-width="${R(w)}"`;
-const G = (w = 3.2) => `<g fill="none" stroke="${INK}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round">`;
+const G = (w = 3.2, c = INK) => `<g fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round">`;
 const svgOpen = (vb, extra = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}"${extra}>`;
 
 // Spiegelt einen Pfad mit nur absoluten Befehlen (M L C Q Z, Paare) an x = cx.
@@ -66,7 +80,7 @@ const starPts = (cx, cy, r1, r2, n = 5, a0 = -90) => {
   return 'M' + out.join('L') + 'Z';
 };
 const sparkle = (x, y, s, f = '#F7B500') =>
-  pa(`M${R(x)} ${R(y - s)}Q${R(x + s * 0.2)} ${R(y - s * 0.2)} ${R(x + s)} ${R(y)}Q${R(x + s * 0.2)} ${R(y + s * 0.2)} ${R(x)} ${R(y + s)}Q${R(x - s * 0.2)} ${R(y + s * 0.2)} ${R(x - s)} ${R(y)}Q${R(x - s * 0.2)} ${R(y - s * 0.2)} ${R(x)} ${R(y - s)}Z`, f, sw(1.6));
+  pa(`M${R(x)} ${R(y - s)}Q${R(x + s * 0.2)} ${R(y - s * 0.2)} ${R(x + s)} ${R(y)}Q${R(x + s * 0.2)} ${R(y + s * 0.2)} ${R(x)} ${R(y + s)}Q${R(x - s * 0.2)} ${R(y + s * 0.2)} ${R(x - s)} ${R(y)}Q${R(x - s * 0.2)} ${R(y - s * 0.2)} ${R(x)} ${R(y - s)}Z`, f, NS);
 
 // Zacken/Platten senkrecht auf einer Ellipse. kind: 'tri' | 'kite'
 function spikes(cx, cy, rx, ry, list, wid, fill, kind = 'tri') {
@@ -414,9 +428,14 @@ function skeletonOverlay(sp) {
 }
 
 function colorsFor(o) {
-  if (o.skeleton) return { b: '#F6EEDC', l: '#FFFBF2', d: '#DCCBA6', m: '#E6D9BD', a: '#FFFFFF', lite: o.lite };
+  if (o.skeleton) return { b: '#F6EEDC', l: '#FFFBF2', d: '#DCCBA6', m: '#E6D9BD', a: '#FFFFFF', edge: '#9C8560', lite: o.lite };
   const b = o.color || SPECIES_COLORS[o.species] || PALETTE.fern;
-  return { b, l: o.belly || lighten(b, 0.6), d: darken(b, 0.3), m: darken(b, 0.14), a: CREAM, lite: o.lite };
+  return { b, l: o.belly || lighten(b, 0.62), d: shade(b, 0.2), m: shade(b, 0.14), a: CREAM, edge: shade(b, 0.4), lite: o.lite };
+}
+// Knet-Verlauf: jede Fläche in Körperfarbe wird oben heller und unten satter.
+function clay(c) {
+  const id = 'k' + c.slice(1);
+  return `<linearGradient id="${id}" x1=".35" y1="0" x2=".55" y2="1"><stop offset="0" stop-color="${lighten(c, 0.26)}"/><stop offset=".5" stop-color="${c}"/><stop offset="1" stop-color="${shade(c, 0.13)}"/></linearGradient>`;
 }
 
 const cache = new Map();
@@ -432,10 +451,12 @@ export function dinoInner(opts = {}) {
   const key = 'di|' + [o.species, o.color, o.belly, o.mood, o.accessory, o.skeleton ? 1 : 0, o.flip ? 1 : 0, o.lite ? 1 : 0].join('|');
   return memo(key, () => {
     const make = SP[o.species] || SP.rex;
-    const sp = make(colorsFor(o));
-    let body = sp.pre + (o.skeleton ? skeletonOverlay(sp) : '') + face(sp, o.mood, o.skeleton) + (sp.post || '');
-    if (o.accessory && o.accessory !== 'none') body += accessory(o.accessory, sp);
-    const g = G(o.lite ? 3.8 : 3.2) + body + '</g>';
+    const C = colorsFor(o);
+    const sp = make(C);
+    const soft = (t) => t.replaceAll(`fill="${C.b}"`, `fill="url(#k${C.b.slice(1)})"`).replaceAll(`fill="${C.d}"`, `fill="url(#k${C.d.slice(1)})"`);
+    let body = soft(sp.pre) + (o.skeleton ? skeletonOverlay(sp) : '') + G(3) + face(sp, o.mood, o.skeleton) + '</g>' + (sp.post || '');
+    if (o.accessory && o.accessory !== 'none') body += G(2.2, '#5A4A63') + accessory(o.accessory, sp) + '</g>';
+    const g = '<defs>' + clay(C.b) + clay(C.d) + '</defs>' + G(2.2, C.edge) + body + '</g>';
     return o.flip ? `<g transform="matrix(-1 0 0 1 120 0)">${g}</g>` : g;
   });
 }
@@ -452,17 +473,17 @@ export function dinoAt(opts, x, y, size) {
 export function eggSVG(opts = {}) {
   const col = opts.color || '#BFE7C8', cr = Math.max(0, Math.min(2, opts.cracked | 0));
   return memo('egg|' + col + cr, () => {
-    const dk = darken(col, 0.2), egg = 'M60 12C82 12 98 48 98 72C98 96 82 110 60 110C38 110 22 96 22 72C22 48 38 12 60 12Z';
-    let o = svgOpen('0 0 120 120') + G(3.4) + el(60, 112, 30, 5, INK, NS + ' opacity=".12"');
+    const dk = shade(col, 0.12), egg = 'M60 12C82 12 98 48 98 72C98 96 82 110 60 110C38 110 22 96 22 72C22 48 38 12 60 12Z';
+    let o = svgOpen('0 0 120 120') + `<defs>${clay(col)}</defs>` + G(2.4, shade(col, 0.4));
     if (cr < 2) {
-      o += pa(egg, col) + ci(44, 58, 6, dk, NS) + ci(72, 44, 4.5, dk, NS) + ci(76, 82, 7, dk, NS) + ci(48, 90, 4, dk, NS) +
+      o += pa(egg, `url(#k${col.slice(1)})`) + ci(44, 58, 6, dk, NS) + ci(72, 44, 4.5, dk, NS) + ci(76, 82, 7, dk, NS) + ci(48, 90, 4, dk, NS) +
         pa('M40 34Q46 24 54 20', 'none', ` stroke="#fff" stroke-width="4" opacity=".8"`);
       if (cr === 1) o += pa('M34 64L44 58L50 66L60 56L68 66L76 58L86 64', 'none', sw(3)) + sparkle(96, 30, 6);
     } else {
       // offen: Schale unten, zwei Äuglein schauen heraus
-      o += pa('M28 60C24 44 40 22 60 22C80 22 96 44 92 60Z', darken(col, 0.55)) +
+      o += pa('M28 60C24 44 40 22 60 22C80 22 96 44 92 60Z', '#5B4A78') +
         ci(48, 50, 5.4, '#fff', NS) + ci(72, 50, 5.4, '#fff', NS) + ci(49, 51, 3.2, INK, NS) + ci(73, 51, 3.2, INK, NS) + ci(48, 49.5, 1.1, '#fff', NS) + ci(72, 49.5, 1.1, '#fff', NS) +
-        pa('M24 66L34 56L42 64L52 54L60 64L68 54L78 64L86 56L96 66C98 92 82 110 60 110C38 110 22 92 24 66Z', col) +
+        pa('M24 66L34 56L42 64L52 54L60 64L68 54L78 64L86 56L96 66C98 92 82 110 60 110C38 110 22 92 24 66Z', `url(#k${col.slice(1)})`) +
         ci(46, 88, 5, dk, NS) + ci(76, 82, 6, dk, NS) +
         pa('M36 20L44 30M84 18L78 28M60 8V18', 'none', sw(2.6)) + sparkle(100, 36, 6) + sparkle(18, 40, 5);
     }
@@ -518,7 +539,6 @@ export const DECKS = {
 };
 
 // ---------------- Karten ----------------
-const TXT = `font-family="${FONT}" font-weight="800"`;
 // Dino-Fußabdruck (3 Zehen)
 const footD = (x, y, s, a) => {
   const c = Math.cos((a * Math.PI) / 180), n = Math.sin((a * Math.PI) / 180);
@@ -532,70 +552,51 @@ const flake = (x, y, s, f) => `<path d="M${x} ${y - s}V${y + s}M${R(x - s * 0.87
 const cloud = (x, y, s, f, st = '') => `<path d="M${R(x - 14 * s)} ${R(y)}a${R(6 * s)} ${R(6 * s)} 0 0 1 ${R(6 * s)}-${R(7 * s)}a${R(8 * s)} ${R(8 * s)} 0 0 1 ${R(15 * s)}-${R(2 * s)}a${R(6 * s)} ${R(6 * s)} 0 0 1 ${R(8 * s)} ${R(9 * s)}Z" fill="${f}"${st}/>`;
 const bone = (x, y, s, a, f) => `<g transform="translate(${x} ${y}) rotate(${a}) scale(${s})" fill="${f}"><rect x="-8" y="-1.8" width="16" height="3.6" rx="1.8"/><circle cx="-8" cy="-2.2" r="2.6"/><circle cx="-8" cy="2.2" r="2.6"/><circle cx="8" cy="-2.2" r="2.6"/><circle cx="8" cy="2.2" r="2.6"/></g>`;
 
-function cardDecor(id, c) {
-  const L = c.light;
-  switch (id) {
-    case 'nest': return `<path d="${footD(16, 122, 0.9, -20)}${footD(30, 102, 0.75, -10)}${footD(88, 62, 0.7, 15)}" fill="${L}" opacity=".45"/>`;
-    case 'vulkan': return `<path d="M0 126Q12 118 24 126T48 126T72 126T100 124V140H0Z" fill="${c.dark}" opacity=".55"/><g fill="${L}" opacity=".5"><circle cx="14" cy="104" r="3"/><circle cx="86" cy="62" r="2.4"/><circle cx="20" cy="56" r="1.8"/><circle cx="90" cy="110" r="2"/></g>`;
-    case 'eiszeit': return `<path d="M0 128Q14 120 30 127T62 125T100 126V140H0Z" fill="#fff" opacity=".85"/>${flake(14, 104, 5, L)}${flake(88, 58, 4, L)}${flake(84, 106, 3, L)}`;
-    case 'urmeer': return `<g fill="none" stroke="${L}" stroke-width="1.8" opacity=".7"><circle cx="14" cy="108" r="4"/><circle cx="20" cy="96" r="2.4"/><circle cx="88" cy="60" r="3"/><circle cx="86" cy="112" r="2"/></g><path d="M0 130Q10 124 20 130T40 130T60 130T80 130T100 130V140H0Z" fill="${c.dark}" opacity=".35"/>`;
-    case 'klippen': return `<g opacity=".7">${cloud(22, 132, 1, '#fff')}${cloud(84, 134, 0.8, '#fff')}${cloud(84, 64, 0.5, L)}</g>`;
-    case 'museum': return `<g opacity=".45">${bone(18, 112, 0.8, -30, L)}${bone(86, 62, 0.6, 25, L)}</g><path d="M80 116l6-6 6 6-6 10Z" fill="#FFD27A" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round" opacity=".9"/>`;
-  }
-  return '';
-}
+// Zahl auf der Karte.
+const num = (v, x, y, size, fill) =>
+  `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" text-anchor="middle" font-family="${FONT}" font-weight="600"${v >= 10 ? ` letter-spacing="${R(-size * 0.05)}"` : ''}>${v}</text>`;
+const PAPER = '#FFFDF9';
+// Zahlenfarbe: kräftig genug für helles Papier (Gelbtöne werden dunkler).
+const inkOf = (c) => {
+  const [r, g, b] = hexRgb(c);
+  if (r > 220 && g > 140 && b < 90) return mix(c, '#D85A00', 0.52);
+  return shade(c, 0.06);
+};
 
-function numberText(v, x, y, size, strokeW, fill = '#fff') {
-  const t = `<text x="${x}" y="${y}" font-size="${size}" stroke-width="${strokeW}"${v >= 10 ? ` letter-spacing="${R(-size * 0.06)}"` : ''}>${v}</text>`;
-  if (v !== 6 && v !== 9) return t;
-  const w = size * 0.42, h = Math.max(3, size * 0.075);
-  return t + `<rect x="${R(x - w / 2)}" y="${R(y + size * 0.06)}" width="${R(w)}" height="${R(h)}" rx="${R(h / 2)}" fill="${fill}" stroke="${INK}" stroke-width="${R(strokeW * 0.45)}"/>`;
-}
-
-export function cardSVG(card, deckId = 'nest') {
-  return memo('c|' + card + '|' + deckId, () => {
+// card: Kartenwert. o.as: Zahl, die ein Komet gerade vertritt. o.strip: nur der Kopfstreifen
+// zählt (verdeckt liegende Karte in einer Ablage), dann steht die Zahl klein ganz oben.
+export function cardSVG(card, deckId = 'nest', o = {}) {
+  return memo('c|' + card + '|' + deckId + '|' + (o.as || '') + (o.strip ? 's' : o.mini ? 'm' : o.left ? 'l' : ''), () => {
     const deck = DECKS[deckId] || DECKS.nest;
-    if (!card) return cometCard(deck);
-    const c = deck.colors[(card >> 4) & 3], v = card & 15;
+    if (!card) return cometCard(deck, o);
+    const c = deck.colors[(card >> 4) & 3], v = card & 15, main = inkOf(c.main);
     const skel = deck.id === 'museum';
-    return svgOpen('0 0 100 140') +
-      `<rect width="100" height="140" fill="${c.main}"/>` + cardDecor(deck.id, c) +
-      `<rect x="4" y="4" width="92" height="132" rx="9" fill="none" stroke="#fff" stroke-width="1.6" opacity=".55"/>` +
-      `<circle cx="78" cy="23" r="19.5" fill="${c.light}" stroke="${INK}" stroke-width="2.2"/>` +
-      dinoAt({ species: c.species, color: skel ? undefined : lighten(c.main, 0.25), belly: skel ? undefined : CREAM, mood: 'happy', skeleton: skel, lite: 1, accessory: deck.id === 'eiszeit' ? 'scarf' : 'none' }, 56, -5.5, 46) +
-      `<g text-anchor="middle" fill="#fff" stroke="${INK}" stroke-linejoin="round" paint-order="stroke" ${TXT}>` +
-      numberText(v, v >= 10 ? 22 : 18, 33, 30, 5) +
-      numberText(v, 50, v >= 10 ? 116 : 119, v >= 10 ? 62 : 72, 7.5) +
-      '</g></svg>';
+    const open = svgOpen('0 0 100 140') + `<rect width="100" height="140" fill="${PAPER}"/>`;
+    if (o.mini) return svgOpen('0 0 100 140') + `<rect width="100" height="140" fill="${PAPER}"/><ellipse cx="50" cy="150" rx="74" ry="34" fill="${lighten(c.main, 0.45)}"/>` + num(v, 50, 90, v >= 10 ? 74 : 84, main) + '</svg>';
+    if (o.strip) return open + `<rect width="100" height="140" fill="${lighten(c.main, 0.8)}"/>` + num(v, 50, 26, 28, main) + '</svg>';
+    return open + `<ellipse cx="50" cy="146" rx="74" ry="56" fill="${lighten(c.main, 0.62)}"/><ellipse cx="50" cy="156" rx="74" ry="40" fill="${lighten(c.main, 0.4)}"/>` +
+      num(v, o.left ? (v >= 10 ? 38 : 31) : 50, 69, 74, main) +
+      dinoAt({ species: c.species, color: skel ? undefined : c.main, mood: 'happy', skeleton: skel }, 12, 66, 76) + '</svg>';
   });
 }
 
-function cometCard(deck) {
-  const k = deck.comet;
-  let o = svgOpen('0 0 100 140') + `<rect width="100" height="140" fill="${k.bg}"/><path d="M0 92C30 80 70 104 100 88V140H0Z" fill="${k.bg2}"/>`;
-  o += `<g fill="#fff">${[[12, 46, 1.6], [86, 50, 1.4], [70, 14, 1.2], [20, 120, 1.4], [84, 126, 1.6], [48, 128, 1]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}</g>`;
-  // Regenbogenschweif nach oben rechts
-  let tail = '';
+function cometCard(deck, o) {
+  const k = deck.comet, id = 'km' + deck.id, v = o.as;
+  let s = svgOpen('0 0 100 140') + `<defs><linearGradient id="${id}" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="${lighten(k.bg, 0.12)}"/><stop offset="1" stop-color="${k.bg2}"/></linearGradient></defs><rect width="100" height="140" fill="url(#${id})"/>`;
+  if (o.mini) return s + `<path d="${starPts(50, 68, 30, 14)}" fill="#FFD84A" stroke="#FFD84A" stroke-width="6" stroke-linejoin="round"/></svg>`;
+  if (o.strip) return s + `<path d="${starPts(50, 17, 11, 5)}" fill="#FFD84A" stroke="#FFD84A" stroke-width="2" stroke-linejoin="round"/></svg>`;
+  s += `<g fill="#fff">${[[14, 30, 1.5], [34, 14, 1.1], [88, 78, 1.5], [12, 74, 1.1], [80, 126, 1.6], [90, 112, 1]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" opacity=".8"/>`).join('')}</g>`;
+  // Schweif: fünf Farbbänder, die zum Kern hin zusammenlaufen
   k.tail.forEach((col, i) => {
-    const off = (i - 2) * 6.5;
-    tail += `<path d="M${R(48 + off * 0.7)} ${R(84 + off * 0.7)}C${R(64 + off)} ${R(64 + off * 0.5)} ${R(78 + off * 0.4)} ${R(40 + off)} ${R(98 + off * 0.2)} ${R(14 + off)}" stroke="${col}" stroke-width="6.5" fill="none" stroke-linecap="round"/>`;
+    const a = i - 2;
+    s += `<path d="M${R(44 + a * 6.2)} ${R(96 + a * 3.4)}Q${R(66 + a * 6)} ${R(62 + a * 5)} ${R(112 + a * 4)} ${R(8 + a * 11)}" stroke="${col}" stroke-width="8.2" fill="none" stroke-linecap="round"${v ? ' opacity=".5"' : ''}/>`;
   });
-  o += tail;
-  o += G(2.6);
-  if (k.extra === 'fire') o += pa('M30 70Q34 54 44 50Q40 60 48 62Q46 52 56 46Q56 58 62 64Z', '#FFE066', sw(2));
-  o += ci(42, 90, 21, k.core);
-  if (k.extra === 'amber') o += pa('M36 84q6 -6 12 0M42 81v8', 'none', ` stroke="#8A4A2A" stroke-width="1.6"`) + ci(42, 90, 21, 'none', ` stroke="#FFF3C9" stroke-width="2" stroke-dasharray="4 6"`);
-  if (k.extra === 'bubbles') o += ci(76, 98, 4, 'none', sw(1.8)) + ci(84, 88, 2.4, 'none', sw(1.6)) + ci(70, 110, 2.6, 'none', sw(1.6));
-  if (k.extra === 'ice') o += pa('M22 108Q42 116 62 108L64 113Q42 122 20 113Z', '#4AA8F0', sw(2)) + pa('M28 110l-4 12h8Z', '#4AA8F0', sw(2));
-  o += pa('M28 80Q32 74 38 74', 'none', ` stroke="#fff" stroke-width="3" opacity=".8"`);
-  o += eyeDot(34, 90, 4.2) + eyeDot(50, 90, 4.2) + el(28, 97, 3.2, 2, BLUSH, NS + ' opacity=".7"') + el(56, 97, 3.2, 2, BLUSH, NS + ' opacity=".7"');
-  o += pa('M37 97Q42 104 47 97Z', MOUTH, sw(1.8));
-  if (k.extra === 'leaf') o += pa('M42 69Q40 62 44 58', 'none', sw(2)) + pa('M44 59C48 52 56 54 56 58C52 62 47 62 44 59Z', '#5CCB6F', sw(2));
-  if (k.extra === 'cloud') o += cloud(30, 122, 1.2, '#fff', ` stroke="${INK}" stroke-width="2.2"`);
-  o += sparkle(82, 108, 6) + sparkle(14, 66, 4.5, '#fff');
-  o += pa(starPts(15, 17, 11, 5), '#FFD84A', sw(2.4)) + '</g>';
-  o += `<text x="50" y="132" font-size="13" text-anchor="middle" fill="#fff" ${TXT} letter-spacing="1.5">KOMET</text>`;
-  return o + '</svg>';
+  s += `<circle cx="42" cy="99" r="31" fill="${k.core}" opacity=".22"/><defs>${clay(k.core)}</defs><circle cx="42" cy="99" r="23" fill="url(#k${k.core.slice(1)})"/>` +
+    `<path d="M27 91Q30 83 38 81" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" opacity=".85"/>` +
+    eyeDot(34, 99, 4.4) + eyeDot(51, 99, 4.4) + el(27.5, 107, 3.6, 2.2, BLUSH, NS + ' opacity=".7"') + el(57, 107, 3.6, 2.2, BLUSH, NS + ' opacity=".7"') +
+    `<path d="M38 106Q42.5 113 47 106Z" fill="${MOUTH}" stroke="${MOUTH}" stroke-width="1.4" stroke-linejoin="round"/>`;
+  if (v) s += `<g stroke="${k.bg2}" stroke-width="9" stroke-linejoin="round" paint-order="stroke">${num(v, 50, 69, 74, '#fff')}</g>`;
+  return s + '</svg>';
 }
 
 // ---------------- Kartenrücken ----------------
@@ -613,13 +614,13 @@ const grid = (fn, cols = 4, rows = 6, ox = 12.5, oy = 11.7, dx = 25, dy = 23.3) 
 export function cardBackSVG(backId = 'nest') {
   return memo('b|' + backId, () => {
     let bg = '#3DBB78', pat = '', emb = '';
-    const egg = (x, y, f, s = 1) => `<path d="M${x} ${y - 16 * s}C${x + 11 * s} ${y - 16 * s} ${x + 15 * s} ${y + 2 * s} ${x + 15 * s} ${y + 6 * s}C${x + 15 * s} ${y + 15 * s} ${x + 8 * s} ${y + 19 * s} ${x} ${y + 19 * s}C${x - 8 * s} ${y + 19 * s} ${x - 15 * s} ${y + 15 * s} ${x - 15 * s} ${y + 6 * s}C${x - 15 * s} ${y + 2 * s} ${x - 11 * s} ${y - 16 * s} ${x} ${y - 16 * s}Z" fill="${f}" stroke="${INK}" stroke-width="3"/>`;
-    const medal = (fill, inner) => `<circle cx="50" cy="70" r="27" fill="${fill}" stroke="${INK}" stroke-width="3"/>` + inner;
+    const egg = (x, y, f, s = 1) => `<path d="M${x} ${y - 16 * s}C${x + 11 * s} ${y - 16 * s} ${x + 15 * s} ${y + 2 * s} ${x + 15 * s} ${y + 6 * s}C${x + 15 * s} ${y + 15 * s} ${x + 8 * s} ${y + 19 * s} ${x} ${y + 19 * s}C${x - 8 * s} ${y + 19 * s} ${x - 15 * s} ${y + 15 * s} ${x - 15 * s} ${y + 6 * s}C${x - 15 * s} ${y + 2 * s} ${x - 11 * s} ${y - 16 * s} ${x} ${y - 16 * s}Z" fill="${f}" stroke="${shade(bg, 0.42)}" stroke-width="3"/>`;
+    const medal = (fill, inner) => `<circle cx="50" cy="70" r="27" fill="${fill}" stroke="${shade(bg, 0.42)}" stroke-width="3"/>` + inner;
     switch (backId) {
       case 'vulkan':
         bg = '#3A1F2B';
         pat = grid((x, y) => `<circle cx="${x}" cy="${y}" r="3" fill="#FF7A2F" opacity=".55"/>`);
-        emb = medal('#FFD9B0', `<path d="M30 86L44 56H56L70 86Z" fill="#8A4E5A" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M44 56Q50 66 56 56L58 62Q52 74 48 70Q46 64 42 62Z" fill="#FF7A2F" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/><circle cx="44" cy="46" r="5" fill="#FFB21E" stroke="${INK}" stroke-width="2"/><circle cx="55" cy="40" r="4" fill="#FF7A2F" stroke="${INK}" stroke-width="2"/>`);
+        emb = medal('#FFD9B0', `<path d="M30 86L44 56H56L70 86Z" fill="#8A4E5A" stroke="${shade(bg, 0.42)}" stroke-width="3" stroke-linejoin="round"/><path d="M44 56Q50 66 56 56L58 62Q52 74 48 70Q46 64 42 62Z" fill="#FF7A2F" stroke="${shade(bg, 0.42)}" stroke-width="2" stroke-linejoin="round"/><circle cx="44" cy="46" r="5" fill="#FFB21E" stroke="${shade(bg, 0.42)}" stroke-width="2"/><circle cx="55" cy="40" r="4" fill="#FF7A2F" stroke="${shade(bg, 0.42)}" stroke-width="2"/>`);
         break;
       case 'eiszeit':
         bg = '#7FC4EE';
@@ -629,13 +630,13 @@ export function cardBackSVG(backId = 'nest') {
       case 'urmeer': {
         bg = '#1E78BE';
         pat = grid((x, y) => `<circle cx="${x}" cy="${y}" r="3.5" fill="none" stroke="#7FE3F0" stroke-width="1.6" opacity=".7"/>`);
-        emb = medal('#FFB38A', `<circle cx="50" cy="70" r="18" fill="#FFD6B8" stroke="${INK}" stroke-width="2.6"/><path d="M50 70a3 3 0 0 1 4 3a7 7 0 0 1 -9 3a10 10 0 0 1 4 -15a14 14 0 0 1 14 13a17 17 0 0 1 -9 15" fill="none" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/>`);
+        emb = medal('#FFB38A', `<circle cx="50" cy="70" r="18" fill="#FFD6B8" stroke="${shade(bg, 0.42)}" stroke-width="2.6"/><path d="M50 70a3 3 0 0 1 4 3a7 7 0 0 1 -9 3a10 10 0 0 1 4 -15a14 14 0 0 1 14 13a17 17 0 0 1 -9 15" fill="none" stroke="${shade(bg, 0.42)}" stroke-width="2.6" stroke-linecap="round"/>`);
         break;
       }
       case 'klippen':
         bg = '#5BB2F2';
         pat = grid((x, y, r) => (r % 2 ? '' : cloud(x + 7, y + 3, 0.5, '#fff')) + (r % 2 ? `<circle cx="${x}" cy="${y}" r="1.6" fill="#fff"/>` : ''));
-        emb = medal('#FFFFFF', `<path d="M50 72C42 62 30 60 22 62C30 66 34 70 36 76C42 72 46 74 50 78C54 74 58 72 64 76C66 70 70 66 78 62C70 60 58 62 50 72Z" fill="#9B6DDE" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/><circle cx="50" cy="66" r="6" fill="#9B6DDE" stroke="${INK}" stroke-width="2.6"/><path d="M54 66l10 2-10 3Z" fill="#F7B500" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`);
+        emb = medal('#FFFFFF', `<path d="M50 72C42 62 30 60 22 62C30 66 34 70 36 76C42 72 46 74 50 78C54 74 58 72 64 76C66 70 70 66 78 62C70 60 58 62 50 72Z" fill="#9B6DDE" stroke="${shade(bg, 0.42)}" stroke-width="2.6" stroke-linejoin="round"/><circle cx="50" cy="66" r="6" fill="#9B6DDE" stroke="${shade(bg, 0.42)}" stroke-width="2.6"/><path d="M54 66l10 2-10 3Z" fill="#F7B500" stroke="${shade(bg, 0.42)}" stroke-width="2" stroke-linejoin="round"/>`);
         break;
       case 'museum':
         bg = '#5A4438';
@@ -645,40 +646,40 @@ export function cardBackSVG(backId = 'nest') {
       case 'sterne':
         bg = '#22305E';
         pat = grid((x, y, r, c) => `<path d="${starPts(x, y, (r + c) % 3 ? 3 : 4.5, (r + c) % 3 ? 1.3 : 2)}" fill="${(r + c) % 2 ? '#FFD84A' : '#fff'}"/>`);
-        emb = medal('#FFD84A', `<path d="${starPts(50, 71, 17, 8)}" fill="#fff" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`);
+        emb = medal('#FFD84A', `<path d="${starPts(50, 71, 17, 8)}" fill="#fff" stroke="${shade(bg, 0.42)}" stroke-width="3" stroke-linejoin="round"/>`);
         break;
       case 'streifen':
         bg = '#FF9FB8';
         for (let i = -6; i < 12; i++) pat += `<path d="M${i * 16} 0l-60 140" stroke="#fff" stroke-width="7" opacity=".55"/>`;
-        emb = medal('#FFF6E5', `<path d="M50 84C30 70 34 54 44 56C48 57 50 61 50 61C50 61 52 57 56 56C66 54 70 70 50 84Z" fill="#FF6F61" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`);
+        emb = medal('#FFF6E5', `<path d="M50 84C30 70 34 54 44 56C48 57 50 61 50 61C50 61 52 57 56 56C66 54 70 70 50 84Z" fill="#FF6F61" stroke="${shade(bg, 0.42)}" stroke-width="3" stroke-linejoin="round"/>`);
         break;
       case 'tatzen':
         bg = '#F2A531';
         pat = grid((x, y, r, c) => foot(x, y, 0.55, (r % 2 ? 15 : -15), '#8A5A1E'), 4, 6);
-        emb = medal('#FFF6E5', foot(50, 72, 1.6, 0, '#F2A531', ` stroke="${INK}" stroke-width="1.8"`));
+        emb = medal('#FFF6E5', foot(50, 72, 1.6, 0, '#F2A531', ` stroke="${shade(bg, 0.42)}" stroke-width="1.8"`));
         break;
       case 'bernstein':
         bg = '#C9741F';
         pat = grid((x, y) => `<path d="M${x} ${y - 4}l4 4-4 5-4-5Z" fill="#FFD27A" opacity=".5"/>`);
-        emb = `<path d="M50 38L74 56L66 98H34L26 56Z" fill="#F2B544" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M50 38L50 98M26 56L74 56" stroke="#fff" stroke-width="1.6" opacity=".45"/>` +
-          `<g stroke="${INK}" stroke-width="1.8" stroke-linecap="round" fill="none"><ellipse cx="50" cy="76" rx="5" ry="7" fill="#8A4A2A"/><path d="M45 72l-6-4M45 78l-6 2M55 72l6-4M55 78l6 2"/><ellipse cx="42" cy="66" rx="6" ry="3" fill="#fff" opacity=".7" transform="rotate(30 42 66)"/><ellipse cx="58" cy="66" rx="6" ry="3" fill="#fff" opacity=".7" transform="rotate(-30 58 66)"/></g><circle cx="48" cy="70" r="1.4" fill="#fff"/><circle cx="52" cy="70" r="1.4" fill="#fff"/>`;
+        emb = `<path d="M50 38L74 56L66 98H34L26 56Z" fill="#F2B544" stroke="${shade(bg, 0.42)}" stroke-width="3" stroke-linejoin="round"/><path d="M50 38L50 98M26 56L74 56" stroke="#fff" stroke-width="1.6" opacity=".45"/>` +
+          `<g stroke="${shade(bg, 0.42)}" stroke-width="1.8" stroke-linecap="round" fill="none"><ellipse cx="50" cy="76" rx="5" ry="7" fill="#8A4A2A"/><path d="M45 72l-6-4M45 78l-6 2M55 72l6-4M55 78l6 2"/><ellipse cx="42" cy="66" rx="6" ry="3" fill="#fff" opacity=".7" transform="rotate(30 42 66)"/><ellipse cx="58" cy="66" rx="6" ry="3" fill="#fff" opacity=".7" transform="rotate(-30 58 66)"/></g><circle cx="48" cy="70" r="1.4" fill="#fff"/><circle cx="52" cy="70" r="1.4" fill="#fff"/>`;
         break;
       case 'regenbogen': {
         bg = '#FFF6E5';
         const cols = ['#FF6F61', '#F7B500', '#3DBB78', '#4AA8F0', '#9B6DDE'];
         cols.forEach((cl, i) => { pat += `<path d="M${-10 + i * 9} 140A${60 - i * 9} ${60 - i * 9} 0 0 1 ${110 - i * 9} 140" stroke="${cl}" stroke-width="9" fill="none"/><path d="M${-10 + i * 9} 0A${60 - i * 9} ${60 - i * 9} 0 0 0 ${110 - i * 9} 0" stroke="${cl}" stroke-width="9" fill="none"/>`; });
-        emb = medal('#fff', cloud(50, 76, 1.2, '#fff', ` stroke="${INK}" stroke-width="2.4"`) + `<path d="M36 64a14 14 0 0 1 28 0" stroke="#FF6F61" stroke-width="4" fill="none"/><path d="M41 64a9 9 0 0 1 18 0" stroke="#4AA8F0" stroke-width="4" fill="none"/>`);
+        emb = medal('#fff', cloud(50, 76, 1.2, '#fff', ` stroke="${shade(bg, 0.42)}" stroke-width="2.4"`) + `<path d="M36 64a14 14 0 0 1 28 0" stroke="#FF6F61" stroke-width="4" fill="none"/><path d="M41 64a9 9 0 0 1 18 0" stroke="#4AA8F0" stroke-width="4" fill="none"/>`);
         break;
       }
       case 'nacht':
         bg = '#2A2F5E';
         pat = grid((x, y, r, c) => ((r + c) % 3 ? `<circle cx="${x}" cy="${y}" r="1.3" fill="#fff" opacity=".8"/>` : `<path d="${starPts(x, y, 3.4, 1.4)}" fill="#FFD84A"/>`));
-        emb = `<circle cx="50" cy="70" r="27" fill="#3D4480" stroke="${INK}" stroke-width="3"/><path d="M58 48A22 22 0 1 0 72 76A17 17 0 1 1 58 48Z" fill="#FFE27A" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>` + `<path d="M52 66h6l-6 6h6M60 56h8l-8 8h8" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+        emb = `<circle cx="50" cy="70" r="27" fill="#3D4480" stroke="${shade(bg, 0.42)}" stroke-width="3"/><path d="M58 48A22 22 0 1 0 72 76A17 17 0 1 1 58 48Z" fill="#FFE27A" stroke="${shade(bg, 0.42)}" stroke-width="3" stroke-linejoin="round"/>` + `<path d="M52 66h6l-6 6h6M60 56h8l-8 8h8" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;
         break;
       default: // nest
         bg = '#3DBB78';
         pat = grid((x, y, r) => foot(x, y, 0.55, r % 2 ? 20 : -20, '#2E9A60'));
-        emb = medal('#FFF6E5', egg(50, 69, '#BFE7C8', 1) + `<path d="M37 70l6-5 5 6 6-6 5 6 5-4" fill="none" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="44" cy="58" r="3" fill="#8FD18F"/><circle cx="56" cy="80" r="3.5" fill="#8FD18F"/>`);
+        emb = medal('#FFF6E5', egg(50, 69, '#BFE7C8', 1) + `<path d="M37 70l6-5 5 6 6-6 5 6 5-4" fill="none" stroke="${shade(bg, 0.42)}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="44" cy="58" r="3" fill="#8FD18F"/><circle cx="56" cy="80" r="3.5" fill="#8FD18F"/>`);
     }
     return svgOpen('0 0 100 140') + `<rect width="100" height="140" fill="${bg}"/>` + pat +
       `<rect x="5" y="5" width="90" height="130" rx="9" fill="none" stroke="#fff" stroke-width="3" opacity=".9"/>` + emb + '</svg>';
@@ -687,9 +688,9 @@ export function cardBackSVG(backId = 'nest') {
 
 // ---------------- Icons ----------------
 const IC = {
-  star: `<path d="${starPts(12, 12.6, 10.5, 4.8)}" fill="#F7B500" stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.6 9.6l1.4-.2" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>`,
-  starEmpty: `<path d="${starPts(12, 12.6, 10, 4.6)}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>`,
-  shell: `<g stroke="${INK}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3C6 3 2 7.5 3 12.5L9 19.5H15L21 12.5C22 7.5 18 3 12 3Z" fill="#FF9C86"/><path d="M12 19.5L5.6 7M12 19.5L8.6 4.4M12 19.5V3.4M12 19.5L15.4 4.4M12 19.5L18.4 7" fill="none"/><path d="M9 19.5L10 21.6H14L15 19.5Z" fill="#FFD2C4"/></g>`,
+  star: `<path d="${starPts(12, 12.6, 10.5, 4.8)}" fill="#FFB91D" stroke="#FFB91D" stroke-width="2" stroke-linejoin="round"/><path d="M12 2.8L14.6 9.3L22 10L16.4 14.800L18.2 21.400L12 17.600Z" fill="#F79A0B" opacity=".55"/>`,
+  starEmpty: `<path d="${starPts(12, 12.6, 10.5, 4.8)}" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" opacity=".28"/>`,
+  shell: `<path d="M12 3C6 3 2 7.5 3 12.5L9.2 19.500H14.800L21 12.500C22 7.5 18 3 12 3Z" fill="#FF8E78"/><path d="M12 19L6 7.200M12 19L9 4.600M12 19L15 4.600M12 19L18 7.2" stroke="#fff" stroke-opacity=".6" stroke-width="1.5" stroke-linecap="round"/><path d="M8.6 18.600H15.400L14.4 21.800H9.600Z" fill="#E9664F"/>`,
   comet: `<path d="M3 21L11 13M5 14L10 11M10 19L13 14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="15" cy="9" r="5.2" fill="currentColor"/>`,
   lock: `<rect x="5" y="10.5" width="14" height="10.5" rx="2.5" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="15.2" r="1.6" fill="#fff"/>`,
   gear: (() => { let d = ''; for (let i = 0; i < 16; i++) { const r = i % 2 ? 7.4 : 10.2, a = ((i * 22.5 - 11.25) * Math.PI) / 180, b = ((i * 22.5 + 11.25) * Math.PI) / 180; d += `${i ? 'L' : 'M'}${R(12 + r * Math.cos(a))} ${R(12 + r * Math.sin(a))}L${R(12 + r * Math.cos(b))} ${R(12 + r * Math.sin(b))}`; } return `<path d="${d}Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/>`; })(),
@@ -704,7 +705,7 @@ const IC = {
   soundOff: `<path d="M4 9H8L13 5V19L8 15H4Z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M16 9.5L21 14.5M21 9.5L16 14.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>`,
   music: `<path d="M9 18V6.5L19 4.5V16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.8" fill="currentColor"/><circle cx="16.5" cy="16" r="2.8" fill="currentColor"/>`,
   hint: `<path d="M9 17.5h6M10 20.5h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.6 1 2.5h6c0-.9.2-1.7 1-2.5A6 6 0 0 0 12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 8.5a2.5 2.5 0 0 1 2-1.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/>`,
-  flame: `<path d="M12 2.5C14 6.5 19 8.5 19 14.5a7 7 0 0 1-14 0c0-3 1.5-4.5 3-6.5c.3 2 1.2 3 2.4 3.4C10 8 10.5 5 12 2.5Z" fill="#FF6F61" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 12c1.5 1.5 3.5 2.6 3.5 4.8a3.5 3.5 0 0 1-7 0c0-1.8 1.6-2.6 3.5-4.8Z" fill="#F7B500"/>`,
+  flame: `<path d="M12 2.5C14 6.5 19 8.5 19 14.5a7 7 0 0 1-14 0c0-3 1.5-4.5 3-6.5c.3 2 1.2 3 2.4 3.4C10 8 10.5 5 12 2.5Z" fill="#FF6F4F"/><path d="M12 12c1.5 1.5 3.5 2.6 3.5 4.8a3.5 3.5 0 0 1-7 0c0-1.8 1.6-2.6 3.5-4.8Z" fill="#F7B500"/>`,
   check: `<path d="M5 12.5L10 17.5L19 7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`,
   calendar: `<rect x="3.5" y="5" width="17" height="15.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 10H20.5M8 3V7M16 3V7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="7" y="13" width="4" height="4" rx="1" fill="currentColor"/>`,
   play: `<path d="M8 5L19 12L8 19Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>`,
@@ -732,99 +733,14 @@ export function icon(name) {
   return memo('i|' + name, () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">${IC[name] || IC.info}</svg>`);
 }
 
-// ---------------- Regionen (360×160) ----------------
-export const REGIONS = ['lichtung', 'vulkan', 'eiszeit', 'urmeer', 'klippen', 'museum'];
-const fern = (x, y, s, f, a = 0) => {
-  let o = `<g transform="translate(${x} ${y}) rotate(${a}) scale(${s})" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">`;
-  for (const [ang, len] of [[-60, 34], [-30, 40], [0, 44], [30, 40], [60, 34]]) {
-    o += `<path d="M0 0Q${-6} ${-len / 2} 0 ${-len}Q${6} ${-len / 2} 0 0Z" fill="${f}" transform="rotate(${ang})"/>`;
-  }
-  return o + '</g>';
-};
-export function regionArt(regionId) {
-  return memo('r|' + regionId, () => {
-    let o = svgOpen('0 0 360 160', ' preserveAspectRatio="xMidYMid slice"');
-    const S = `stroke="${INK}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"`;
-    switch (regionId) {
-      case 'vulkan':
-        o += `<rect width="360" height="160" fill="#4A1F2A"/><rect y="0" width="360" height="70" fill="#5E2632"/>` +
-          `<circle cx="300" cy="34" r="18" fill="#FF9A5A" opacity=".5"/>` +
-          `<g fill="#7A6670" ${S}><circle cx="196" cy="30" r="12"/><circle cx="212" cy="20" r="15"/><circle cx="232" cy="26" r="11"/></g>` +
-          `<path d="M110 160L180 50H236L306 160Z" fill="#6E3A44" ${S}/>` +
-          `<path d="M180 50Q208 66 236 50L230 60Q220 70 214 94Q210 120 222 160H196Q188 120 200 92Q204 72 186 60Z" fill="#FF7A2F" ${S}/>` +
-          `<path d="M198 66Q206 72 214 66" stroke="#FFE066" stroke-width="4" fill="none" stroke-linecap="round"/>` +
-          `<path d="M0 132Q60 118 120 134T240 132T360 128V160H0Z" fill="#2E1820" ${S}/>` +
-          `<g fill="#FFB21E" ${S} stroke-width="2"><circle cx="176" cy="34" r="5"/><circle cx="246" cy="30" r="4"/><circle cx="160" cy="46" r="3"/></g>` +
-          dinoAt({ species: 'rex', color: '#EE4B3B', mood: 'cheer' }, 22, 52, 100) + dinoAt({ species: 'dimetro', color: '#25ABA0', mood: 'happy', flip: true }, 262, 74, 82);
-        break;
-      case 'eiszeit':
-        o += `<rect width="360" height="160" fill="#CDEBFB"/>` +
-          `<path d="M0 104Q70 70 150 100T300 84T360 92V160H0Z" fill="#EAF7FF" ${S}/>` +
-          `<path d="M0 132Q90 108 190 130T360 120V160H0Z" fill="#fff" ${S}/>` +
-          [[290, 98, 1], [318, 104, 0.8], [40, 96, 0.9]].map(([x, y, s]) => `<g transform="translate(${x} ${y}) scale(${s})" ${S}><path d="M0 -44L16 -12H8L20 8H-20L-8 -12H-16Z" fill="#2DA36C"/><path d="M-10 -26L0 -36L10 -26Z M-14 -4Q0 -12 14 -4" fill="#fff" stroke-width="2"/><rect x="-4" y="8" width="8" height="8" fill="#8A5A3A"/></g>`).join('') +
-          [[30, 24, 6], [80, 50, 4], [140, 18, 5], [200, 40, 4], [250, 20, 6], [330, 46, 4], [170, 70, 3]].map(([x, y, s]) => flake(x, y, s, '#fff')).join('') +
-          dinoAt({ species: 'bronto', color: '#E8538A', mood: 'happy', accessory: 'scarf' }, 84, 24, 128) + dinoAt({ species: 'anky', color: '#3D9BE6', mood: 'cheer', accessory: 'hat', flip: true }, 196, 66, 84);
-        break;
-      case 'urmeer':
-        o += `<rect width="360" height="160" fill="#2389C9"/><rect width="360" height="56" fill="#3FA9DC"/>` +
-          `<g fill="#fff" opacity=".12"><path d="M40 0L80 0L40 160L10 160Z"/><path d="M150 0L180 0L170 160L120 160Z"/><path d="M260 0L300 0L320 160L270 160Z"/></g>` +
-          `<path d="M0 140Q60 128 120 140T240 138T360 136V160H0Z" fill="#F3D9A0" ${S}/>` +
-          [[30, 150, 1], [56, 154, 0.8], [318, 150, 1.1], [296, 152, 0.7]].map(([x, y, s]) => `<path d="M${x} ${y}Q${x - 14 * s} ${y - 40 * s} ${x + 2 * s} ${y - 70 * s}Q${x + 14 * s} ${y - 90 * s} ${x + 4 * s} ${y - 110 * s}" fill="none" stroke="#2BAA6A" stroke-width="${8 * s}" stroke-linecap="round"/><path d="M${x} ${y}Q${x - 14 * s} ${y - 40 * s} ${x + 2 * s} ${y - 70 * s}Q${x + 14 * s} ${y - 90 * s} ${x + 4 * s} ${y - 110 * s}" fill="none" stroke="#7FE08A" stroke-width="${2 * s}" stroke-linecap="round" stroke-dasharray="6 10"/>`).join('') +
-          `<g transform="translate(250 136)" ${S}><circle r="16" fill="#FFB38A"/><path d="M0 0a3 3 0 0 1 4 3a7 7 0 0 1 -10 3a11 11 0 0 1 5 -16a14 14 0 0 1 13 15" fill="none" stroke-width="2.4"/></g>` +
-          [[200, 40, 5], [212, 24, 3], [100, 60, 4], [110, 46, 2.5], [330, 60, 4], [150, 20, 3]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" fill-opacity=".25" stroke="#fff" stroke-width="1.8"/>`).join('') +
-          dinoAt({ species: 'plesio', color: '#18B3A3', mood: 'happy' }, 112, 18, 124) + dinoAt({ species: 'spino', color: '#FF6B5E', mood: 'wow', flip: true }, 236, 34, 80);
-        break;
-      case 'klippen':
-        o += `<rect width="360" height="160" fill="#A8DCFF"/><rect y="104" width="360" height="56" fill="#FFE3C4"/>` +
-          cloud(80, 40, 2.2, '#fff', ` ${S}`) + cloud(300, 30, 1.6, '#fff', ` ${S}`) + cloud(200, 120, 2.6, '#fff', ` ${S}`) +
-          `<path d="M0 160V70L22 62L40 74L56 66L70 160Z" fill="#C98A5E" ${S}/><path d="M0 70L22 62L40 74L56 66L60 80Q30 74 0 84Z" fill="#6FCB72" ${S}/>` +
-          `<path d="M290 160L300 80L322 72L340 84L360 78V160Z" fill="#B87A50" ${S}/><path d="M300 80L322 72L340 84L360 78V90Q330 84 302 92Z" fill="#6FCB72" ${S}/>` +
-          dinoAt({ species: 'ptero', color: '#3E9FEA', mood: 'cheer', accessory: 'scarf' }, 120, 4, 120) + dinoAt({ species: 'raptor', color: '#F2615A', mood: 'happy' }, 2, 2, 70) + dinoAt({ species: 'para', color: '#F5B82E', mood: 'wow', flip: true }, 290, 14, 72);
-        break;
-      case 'museum':
-        o += `<rect width="360" height="160" fill="#4A372E"/><rect y="118" width="360" height="42" fill="#6E5546"/>` +
-          `<path d="M0 118H360" ${S}/>` +
-          [30, 330].map((x) => `<g ${S}><rect x="${x - 14}" y="20" width="28" height="98" fill="#8A6F5E"/><rect x="${x - 18}" y="12" width="36" height="10" rx="2" fill="#A08473"/><rect x="${x - 18}" y="110" width="36" height="10" rx="2" fill="#A08473"/><path d="M${x - 6} 26V106M${x + 6} 26V106" stroke-width="2" opacity=".5"/></g>`).join('') +
-          `<rect x="82" y="104" width="150" height="20" rx="4" fill="#A08473" ${S}/><rect x="240" y="96" width="50" height="28" rx="4" fill="#A08473" ${S}/>` +
-          `<g ${S}><path d="M265 56C276 56 282 70 280 82C278 92 272 96 265 96C258 96 252 92 250 82C248 70 254 56 265 56Z" fill="#F2B544"/><ellipse cx="265" cy="80" rx="4" ry="5.5" fill="#8A4A2A" stroke-width="1.8"/><path d="M261 77l-5-3M261 82l-5 1M269 77l5-3M269 82l5 1" stroke-width="1.6"/><path d="M257 66q3-5 8-6" stroke="#fff" stroke-width="3" fill="none"/></g>` + sparkle(286, 58, 5) +
-          `<path d="M60 0L100 0L170 160H90Z" fill="#FFE6A8" opacity=".08"/><path d="M260 0L290 0L280 160H230Z" fill="#FFE6A8" opacity=".07"/>` +
-          dinoAt({ species: 'rex', skeleton: true, mood: 'smug', accessory: 'monocle' }, 110, -6, 118) + dinoAt({ species: 'tri', skeleton: true, mood: 'sleep', flip: true }, 70, 52, 62);
-        break;
-      default: // lichtung
-        o += `<rect width="360" height="160" fill="#BDEBB0"/><circle cx="300" cy="36" r="22" fill="#FFE27A" ${S}/>` +
-          `<path d="M0 96Q80 66 180 92T360 84V160H0Z" fill="#8FD68A" ${S}/>` +
-          fern(30, 120, 1.1, '#3DBB78', -10) + fern(330, 126, 1.2, '#2E9A60', 10) + fern(280, 132, 0.8, '#5CCB6F') +
-          `<path d="M0 130Q90 116 180 130T360 126V160H0Z" fill="#5FB866" ${S}/>` +
-          `<ellipse cx="224" cy="134" rx="46" ry="12" fill="#B9875A" ${S}/><path d="M182 130q8 -8 16 0t16 0t16 0t16 0t16 0" fill="none" stroke="#8A5A3A" stroke-width="3"/>` +
-          `<g transform="translate(206 104) scale(.42)">${eggSVG({ color: '#FFE0B8', cracked: 1 }).replace(/<\/?svg[^>]*>/g, '')}</g>` +
-          `<g transform="translate(232 106) scale(.38)">${eggSVG({ color: '#C9E7FF', cracked: 2 }).replace(/<\/?svg[^>]*>/g, '')}</g>` +
-          dinoAt({ species: 'tri', color: '#3DBB78', mood: 'cheer' }, 76, 32, 118) + dinoAt({ species: 'stego', color: '#F7B500', mood: 'happy', accessory: 'flower', flip: true }, 266, 66, 74);
-    }
-    return o + '</svg>';
-  });
-}
-
-// ---------------- Logo (200×200) ----------------
+// ---------------- App-Symbol (200×200, randlos) ----------------
 export function logoSVG() {
   return memo('logo', () => {
-    const cols = ['#4AA8F0', '#F7B500', '#FF6F61', '#3DBB78'];
-    let o = svgOpen('0 0 200 200') + `<circle cx="100" cy="100" r="90" fill="#FFF6E5" stroke="${INK}" stroke-width="5"/>` +
-      `<circle cx="100" cy="100" r="78" fill="#BDEBB0"/>`;
-    // Strahlen hinter dem Dino
-    o += `<g stroke="#FFF6E5" stroke-width="7" stroke-linecap="round" opacity=".9">` +
-      [[-150, 60, 40], [-120, 66, 30], [-60, 66, 30], [-30, 60, 40], [-90, 70, 22]].map(([a, r1, r0]) => {
-        const c = Math.cos((a * Math.PI) / 180), n = Math.sin((a * Math.PI) / 180);
-        return `<path d="M${R(100 + c * r0)} ${R(92 + n * r0)}L${R(100 + c * r1)} ${R(92 + n * r1)}"/>`;
-      }).join('') + '</g>';
-    o += dinoAt({ species: 'rex', color: '#3DBB78', mood: 'cheer' }, 36, 2, 124);
-    // Kaskade: vier gefächerte Karten vor dem Bauch
-    cols.forEach((cl, i) => {
-      const a = -24 + i * 16;
-      o += `<g transform="rotate(${a} 100 220)"><rect x="76" y="112" width="48" height="66" rx="8" fill="${cl}" stroke="${INK}" stroke-width="4"/>` +
-        `<rect x="81" y="117" width="38" height="56" rx="5" fill="none" stroke="#fff" stroke-width="2" opacity=".6"/>` +
-        `<text x="90" y="135" font-size="17" text-anchor="middle" fill="#fff" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke" ${TXT}>${i + 1}</text></g>`;
-    });
-    o += `<g stroke="${INK}" stroke-linejoin="round">` + sparkle(34, 56, 9) + sparkle(170, 70, 7, '#fff') + sparkle(160, 36, 6, '#FF6F61') + sparkle(42, 120, 5, '#4AA8F0') + '</g>';
-    return o + '</svg>';
+    const card = (cl, a, x, n) => `<g transform="translate(${x} ${Math.abs(a) * 0.6}) rotate(${a} 28 130)"><rect x="-1" y="93" width="58" height="84" rx="10" fill="#0E3B34" opacity=".28"/><rect x="0" y="88" width="56" height="82" rx="10" fill="${PAPER}"/>${num(n, 28, 124, 34, cl)}</g>`;
+    return svgOpen('0 0 200 200') +
+      `<defs><linearGradient id="lg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8FE0D8"/><stop offset=".62" stop-color="#FFF0B8"/></linearGradient><linearGradient id="lg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#58B97B"/><stop offset="1" stop-color="#1D6A57"/></linearGradient></defs>` +
+      `<rect width="200" height="200" fill="url(#lg1)"/><circle cx="100" cy="74" r="66" fill="#fff" opacity=".35"/><path d="M0 116Q60 96 110 112T200 104V200H0Z" fill="#8ED3A4"/><path d="M0 138Q70 120 130 134T200 128V200H0Z" fill="url(#lg2)"/>` +
+      dinoAt({ species: 'rex', color: '#FF6F61', mood: 'cheer' }, 34, 8, 132) +
+      card('#2E9E62', -13, 24, 1) + card('#3390DE', 13, 120, 3) + card('#E8584B', 0, 72, 2) + '</svg>';
   });
 }

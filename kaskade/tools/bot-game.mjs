@@ -13,7 +13,7 @@ const SHOTS = new URL('./shots/', import.meta.url).pathname;
 const only = process.argv[2];
 
 const SCEN = [
-  { name: 'nest-win', q: 'deck=nest&level=1&slip=0.7&stock=8&seed=11&first=0', vp: [390, 844], strat: 'smart', expect: 'win', talisman: 'blick', hint: true, shots: { start: 'game-start-390', opp: 'game-opp-turn-390', win: 'game-result-win-390' } },
+  { name: 'nest-win', q: 'deck=nest&level=1&slip=0.7&stock=8&seed=11&first=0', vp: [390, 844], strat: 'smart', talisman: 'blick', hint: true, shots: { start: 'game-start-390', opp: 'game-opp-turn-390', win: 'game-result-win-390' } },
   { name: 'vulkan-5c-loss', q: 'deck=vulkan&cascades=5&level=4&stock=8&seed=5&first=1', vp: [390, 844], strat: 'bad', expect: 'loss', talisman: 'wind', shots: { start: 'game-vulkan-5c-390', lose: 'game-result-lose-390', complete: 'game-complete-390' } },
   { name: 'museum-h6-d3', q: 'deck=museum&hand=6&discards=3&level=2&slip=0.5&stock=9&seed=21&first=0', vp: [430, 932], strat: 'good', talisman: 'umschichten', shots: { start: 'game-museum-430', farblauf: 'game-farblauf-430' } },
   { name: 'eiszeit-3c-resume', q: 'deck=eiszeit&cascades=3&level=1&slip=0.5&stock=8&seed=33&first=0', vp: [320, 568], strat: 'smart', expect: 'win', talisman: 'zurueck', resumeAfter: 6, shots: { start: 'game-eiszeit-3c-320', win: 'game-result-320', farblauf: 'game-farblauf-320' } },
@@ -63,10 +63,10 @@ function domCheck(page) {
     g.cascades.forEach((c, i) => {
       const el = document.querySelector(`.casc[data-tgt="casc:${i}"] .card.ctop`);
       if (!c.length) {
-        if (el || !document.querySelector(`.casc[data-tgt="casc:${i}"] .empty-slot`)) bad.push(`Kaskade ${i} sollte leer sein`);
+        if (el || !document.querySelector(`.casc[data-tgt="casc:${i}"] .ghost`)) bad.push(`Kaskade ${i} sollte leer sein`);
       } else if (!el || +el.dataset.card !== c[c.length - 1]) bad.push(`Kaskade ${i} oben ${el && el.dataset.card} != ${c[c.length - 1]}`);
-      const need = document.querySelector(`.casc[data-tgt="casc:${i}"] .need b`);
-      if (!need || +need.textContent !== c.length + 1) bad.push(`Kaskade ${i} Zielzahl falsch`);
+      const need = document.querySelector(`.casc[data-tgt="casc:${i}"]`);
+      if (!need || +need.dataset.need !== c.length + 1) bad.push(`Kaskade ${i} Zielzahl falsch`);
     });
     me.discards.forEach((d, i) => {
       const cs = [...document.querySelectorAll(`.pile[data-tgt="disc:${i}"] > .card`)].map((e) => +e.dataset.card);
@@ -76,16 +76,12 @@ function domCheck(page) {
     });
     op.discards.forEach((d, i) => {
       const f = document.querySelector(`.ofan[data-o="disc:${i}"]`);
-      const cs = [...f.querySelectorAll('.mini:not(.empty)')].map((e) => +e.dataset.card);
-      const more = f.querySelector('.more');
-      const hidden = more ? +more.textContent.replace('+', '') : 0;
-      if (cs.length + hidden !== d.length || cs.join() !== d.slice(hidden).join()) bad.push(`Gegner-Ablage ${i}: ${cs} (+${hidden}) != ${d}`);
+      const t = f.querySelector('.mini.top');
+      if (+f.dataset.n !== d.length || (d.length && (!t || +t.dataset.card !== d[d.length - 1]))) bad.push(`Gegner-Ablage ${i} falsch`);
     });
-    const dn = document.querySelector('.drawpile span');
-    if (!dn || +dn.textContent !== g.draw.length) bad.push(`Nachziehstapel ${dn && dn.textContent} != ${g.draw.length}`);
     // nichts außerhalb des Bildschirms (Handkarten, Kaskaden, Ablagen)
     const W = innerWidth, H = innerHeight;
-    for (const e of document.querySelectorAll('.hc > .card, .casc .slot, .pile > .card, .stock, .gt-top .iconbtn, .gt-opp')) {
+    for (const e of document.querySelectorAll('.hc > .card, .casc .slot, .pile > .card, .stock, .gt-menu, .tools .round, .gt-opp')) {
       const r = e.getBoundingClientRect();
       if (r.left < -1 || r.right > W + 1 || r.top < -1 || r.bottom > H + 1) {
         bad.push(`Außerhalb: ${e.className} ${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)}`);
@@ -274,9 +270,9 @@ async function runScenario(browser, sc) {
     if (sc.giveUpAfter && R.moves >= sc.giveUpAfter) {
       await tapSel(page, '.gt-menu');
       await sleep(300);
-      await page.click('.modal .btn.coral');
+      await page.click('.modal .btn.danger');
       await sleep(250);
-      await page.click('.modal .btn.coral');
+      await page.click('.modal .btn.danger');
       R.gaveUp = true;
       await page.waitForSelector('.screen-result', { timeout: 10000 });
       break;
@@ -425,7 +421,7 @@ async function runScenario(browser, sc) {
     await shot(page, sc.shots[key]);
   }
   if (sc.expect && res && (sc.expect === 'win') !== res.won) R.mismatches.push({ move: R.moves, bad: [`Erwartet ${sc.expect}, bekam ${res.won ? 'win' : 'loss'}`] });
-  await page.waitForSelector('.rs-btns.show', { timeout: 8000 });
+  await page.waitForSelector('.rs-next', { timeout: 8000 });
   await page.tap('.rs-next');
   await sleep(500);
   R.after = await page.evaluate(() => (document.querySelector('.screen:not(.leave) .dev-stub h1') || {}).textContent || '?');

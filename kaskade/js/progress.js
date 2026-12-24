@@ -51,7 +51,7 @@ function fresh() {
     daily: { last: '', streak: 0, days: {} },
     tower: { floor: 1 },
     streak: 0,
-    settings: { sound: true, music: false, speed: 1, hints: true, confirmDiscard: false },
+    settings: { sound: true, music: false, speed: 1, hints: true, confirmDiscard: false, quick: false },
     tutorialDone: false,
     lastBackup: 0,
     current: null, // laufende Partie (zum Fortsetzen)
